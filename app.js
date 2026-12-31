@@ -527,7 +527,7 @@ $('cpy').onclick = async () => {
   try { await navigator.clipboard.writeText(txt); $('cpm').textContent = 'Kopiert. Füge es in einen Claude-Chat ein.'; } catch { $('cpm').textContent = 'Kopieren wurde vom Browser blockiert.'; }
 };
 // Live-Update: beim Öffnen und jede Minute nachsehen, ob eine neue Version online ist
-const VERSION = '17';
+const VERSION = '18';
 let neu = false;
 const frei = () => ['home', 'verlauf', 'ziele', 'plan'].some(k => !$(k).hidden);
 const laden = () => { if (neu && frei()) { neu = false; try { sessionStorage.setItem('dt.tab', tab); } catch { } location.reload(); } };
