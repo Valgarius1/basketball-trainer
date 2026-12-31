@@ -16,6 +16,7 @@
 
   // Glättung: örtliche Parabel über 5 Bilder, erhält Scheitelpunkte
   function smooth(fr) {
+    if ((fr[fr.length - 1].t - fr[0].t) / (fr.length - 1) > .045) return fr.map(f => ({ t: f.t, p: f.p.map(q => [q[0], q[1]]) })); // zu wenig Bilder zum Glätten
     const w = [-3, 12, 17, 12, -3];
     return fr.map((f, i) => (i < 2 || i > fr.length - 3) ? f : {
       t: f.t, p: f.p.map((_, k) => [0, 1].map(d => w.reduce((s, c, j) => s + c * fr[i + j - 2].p[k][d], 0) / 35))
@@ -61,9 +62,17 @@
     });
     if (apex < 0) return null;
     apex = argMin(fr, hipY, at(fr, fr[apex].t - .2), at(fr, fr[apex].t + .2));
-    const g0 = quant(fr.filter(f => f.t < fr[apex].t - .15 && f.t > fr[apex].t - 1.1).map(lowY), .85);
-    const post = fr.filter(f => f.t > fr[apex].t + .15 && f.t < fr[apex].t + .9);
-    const g1 = post.length > 3 ? quant(post.map(lowY), .85) : g0;
+    const vor = quant(fr.filter(f => f.t < fr[apex].t - .15 && f.t > fr[apex].t - 1.1).map(lowY), .85), post = fr.filter(f => f.t > fr[apex].t + .15 && f.t < fr[apex].t + .9), nach = post.length > 3 ? quant(post.map(lowY), .85) : vor;
+    // Bodenhöhe genau dort, wo der Fuß zuletzt stand bzw. zuerst landet. Beim schrägen Anlauf wandert der Boden im Bild.
+    const stand = (dir, grob) => {
+      const oben = lowY(fr[apex]), min = oben + .5 * (grob - oben), da = i => i >= 0 && i < fr.length;
+      for (let i = apex; da(i) && Math.abs(fr[i].t - fr[apex].t) < .75; i += dir) {
+        let n = i + dir; while (da(n + dir) && Math.abs(fr[n].t - fr[i].t) < .045) n += dir; const y = lowY(fr[i]);
+        if (da(n) && y > min && (lowY(fr[n]) - y) / px / Math.abs(fr[n].t - fr[i].t) < 80) { const l = []; for (let q = i; da(q) && Math.abs(fr[q].t - fr[i].t) < .07; q += dir) l.push(lowY(fr[q])); return quant(l, .5); }
+      }
+      return grob;
+    };
+    const g0 = stand(-1, vor), g1 = stand(1, nach);
     const d = 6, thr = d * px;
     // Übergang zwischen zwei Bildern linear einrechnen
     const cross = (i, j, g) => { const a = g - thr - lowY(fr[i]), b = g - thr - lowY(fr[j]); return fr[i].t + (fr[j].t - fr[i].t) * (a / ((a - b) || 1)); };
@@ -71,13 +80,16 @@
     let j = apex; while (j < fr.length - 1 && lowY(fr[j]) < g1 - thr) j++;
     if (i === apex || j === apex) return null;
     const landed = lowY(fr[j]) >= g1 - thr;
-    const T = (landed ? cross(j, j - 1, g1) : fr[j].t) - cross(i, i + 1, g0);
-    const off = Math.max(0, i), hf = G * T * T / 8 + d, hh = (hipY(fr[off]) - hipY(fr[apex])) / px;
+    const tAb = cross(i, i + 1, g0), T = (landed ? cross(j, j - 1, g1) : fr[j].t) - tAb, u = Math.max(0, Math.min(1, (tAb - fr[i].t) / ((fr[i + 1].t - fr[i].t) || 1)));
+    // Zwei Wege: Flugzeit und Weg der Hüfte ab dem Moment des Abhebens
+    const off = Math.max(0, i), hf = G * T * T / 8 + d, hh = (hipY(fr[i]) + (hipY(fr[i + 1]) - hipY(fr[i])) * u - hipY(fr[apex])) / px + d;
     let h, sicher = true;
     if (!landed || hf > hh * 1.35) { h = hh; sicher = landed && hf < hh * 1.8; }
     else if (hf < hh * .7) { h = (hf + hh) / 2; sicher = false; }
     else h = .6 * hf + .4 * hh;
-    return { apex, off, land: j, h, T, hf, hh, g0, g1, sicher };
+    // Zu wenig Bilder pro Sekunde oder unglaubwürdig hoch: nicht als sicher ausgeben
+    const wenig = (fr[fr.length - 1].t - fr[0].t) / (fr.length - 1) > .045, grund = wenig ? 'Das Video hat zu wenige Bilder pro Sekunde. Nimm am besten direkt in der App auf.' : h > 105 ? 'Der Wert ist ungewöhnlich hoch. Prüf im Profil, ob deine Größe stimmt, und stell das Handy genau seitlich auf.' : ''; if (grund) sicher = false;
+    return { grund, apex, off, land: j, h, T, hf, hh, g0, g1, sicher };
   }
 
   function contacts(fr, s, g, px, end) {
@@ -107,8 +119,10 @@
     const lastOf = s => cs.filter(c => c.s === s).pop();
     const L = lastOf(0), R = lastOf(1);
     const lift = c => c ? fr[c.b].t : -9;
-    const beide = !!(L && R && Math.abs(lift(L) - lift(R)) < .1);
-    const s = beide ? (L.a > R.a ? 0 : 1) : lift(L) > lift(R) ? 0 : 1, plant = s ? R : L;
+    // Steht beim Abheben ein Fuß deutlich tiefer als der andere, ist er das Absprungbein
+    const tiefer = (footY(fr[j.off], 0) - footY(fr[j.off], 1)) / px, klar = Math.abs(tiefer) > 20;
+    const beide = !klar && !!(L && R && Math.abs(lift(L) - lift(R)) < .1);
+    const s = klar ? (tiefer > 0 ? 0 : 1) : beide ? (L.a > R.a ? 0 : 1) : lift(L) > lift(R) ? 0 : 1, plant = s ? R : L;
     const a = at(fr, tO - .55), b = at(fr, tO - .2);
     const run = b > a ? Math.abs(hipX(fr[b]) - hipX(fr[a])) / px / 100 / (fr[b].t - fr[a].t) : 0;
     const stand = run < 1.2, m = [];
@@ -161,7 +175,7 @@
     else if (schlimm >= .7) urteil = ['Technik', 'Rechnerisch fehlen noch ' + miss + ' cm, und in deiner Technik steckt Reserve. Fang mit dem größten Fehler an.'];
     else urteil = ['Kraft', 'Rechnerisch fehlen noch ' + miss + ' cm. Bei der Technik ist nichts grob falsch, jetzt zählt Sprungkraft.'];
     return {
-      mode: 'dunk', jump: Math.round(j.h), reach, pot: Math.round(pot), miss, hand: Math.round(hand), flug: +j.T.toFixed(2), sicher: j.sicher,
+      mode: 'dunk', jump: Math.round(j.h), reach, pot: Math.round(pot), miss, hand: Math.round(hand), flug: +j.T.toFixed(2), sicher: j.sicher, grund: j.grund,
       art: (stand ? 'aus dem Stand' : 'mit Anlauf') + ', ' + (beide || stand && !plant ? 'beidbeinig' : 'einbeinig'), metrics: m, faults: f.map(x => x.id), urteil,
       t0: tO, tA, px, g: j.g0, x0: hipX(fr[j.off]), frames: fr
     };
@@ -170,8 +184,10 @@
   function wurf(raw, prof) {
     const fr = smooth(raw), px = scaleOf(fr, prof.cm);
     const E = (f, s) => angle(f.p[P.sh[s]], f.p[P.el[s]], f.p[P.wr[s]]);
+    // Der verdeckte Arm ist nur geraten: ist eine Seite klar besser zu sehen, zählt nur sie
+    const klar = q => quant(raw.map(f => Math.min(f.p[P.el[q]][2] ?? 1, f.p[P.wr[q]][2] ?? 1)), .5), K = [klar(0), klar(1)], seiten = K[0] > K[1] + .25 ? [0] : K[1] > K[0] + .25 ? [1] : [0, 1];
     let best = 0, k = -1, s = 0;
-    for (const q of [0, 1]) for (let i = 2; i < fr.length - 2; i++) {
+    for (const q of seiten) for (let i = 2; i < fr.length - 2; i++) {
       if (fr[i].p[P.wr[q]][1] > fr[i].p[P.sh[q]][1]) continue;
       const v = (E(fr[i + 2], q) - E(fr[i - 2], q)) / (fr[i + 2].t - fr[i - 2].t);
       if (v > best) { best = v; k = i; s = q; }

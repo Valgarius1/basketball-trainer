@@ -29,7 +29,7 @@
     grund = flach(new THREE.PlaneGeometry(90000, 90000), { color: '#1a30c8', transparent: false }, -9); S.add(grund);
     linien = new THREE.Group(); S.add(linien); const L = (w, h, x, z) => { const m = flach(new THREE.PlaneGeometry(w, h), { color: '#ffffff' }, -7); m.position.set(x, 0, z); linien.add(m); }, B = (r, a, b, x = 0) => { const m = flach(new THREE.RingGeometry(r - 3.5, r + 3.5, 90, 1, a, b), { color: '#ffffff' }, -7); m.position.x = x; linien.add(m); };
     const zone = flach(new THREE.PlaneGeometry(582, 490), { color: '#ffffff', opacity: .13 }, -8); zone.position.x = -131; linien.add(zone);
-    L(582, 7, -131, -245); L(582, 7, -131, 245); L(7, 497, -422, 0); L(7, 1500, 160, 0); B(125, Math.PI / 2, Math.PI); B(180, 0, Math.PI * 2, -422); B(675, Math.PI / 2, Math.PI);
+    L(582, 7, -131, -245); L(582, 7, -131, 245); L(7, 497, -422, 0); B(125, Math.PI / 2, Math.PI); B(180, 0, Math.PI * 2, -422);
     boden = new THREE.Mesh(new THREE.PlaneGeometry(3000, 2400), new THREE.ShadowMaterial({ opacity: .3 })); boden.rotation.x = -Math.PI / 2; boden.receiveShadow = true; boden.renderOrder = -6; boden.material.depthWrite = false; S.add(boden);
   }
   function korbBauen() {
@@ -38,7 +38,7 @@
     const glas = new THREE.Mesh(new THREE.BoxGeometry(2, 105, 180), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: .3, roughness: .06, metalness: 0, clearcoat: 1 })); glas.position.set(40.5, 342.5, 0); korb.add(glas);
     for (const [y, z, a, b] of [[395, 0, 5, 184], [290, 0, 7, 184], [342, 91, 109, 5], [342, -91, 109, 5]]) M(new THREE.BoxGeometry(4.5, a, b), y === 290 ? orange : weiss, 40.5, y, z);
     for (const [y, z, a, b] of [[350, 0, 3.4, 62], [305, 0, 3.4, 62], [327.5, 29.5, 45, 3.4], [327.5, -29.5, 45, 3.4]]) M(new THREE.BoxGeometry(2.6, a, b), weiss, 39.6, y, z);
-    const arm = M(new THREE.BoxGeometry(150, 14, 14), stahl, 118, 330, 0); arm.rotation.z = .1; M(new THREE.BoxGeometry(24, 345, 24), stahl, 196, 172, 0); M(new THREE.BoxGeometry(26, 180, 30), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .8 }), 183, 95, 0); M(new THREE.BoxGeometry(110, 22, 90), stahl, 225, 11, 0);
+    const arm = M(new THREE.BoxGeometry(150, 14, 14), stahl, 118, 330, 0); arm.rotation.z = .1; M(new THREE.BoxGeometry(24, 345, 24), stahl, 196, 172, 0);
     korb.userData.weiss = weiss;
     netz = new THREE.Group(); netz.position.y = 304; korb.add(netz); const garn = new THREE.MeshStandardMaterial({ color: '#f4f4f4', roughness: .9 }), N = (korb.userData.garn = garn, 12), r = [22.6, 19.5, 16.3, 13.8, 12.6];
     for (let i = 0; i < N; i++) for (const d of [.5, -.5]) { const p = r.map((q, k) => { const w = (i + d * k) / N * 2 * Math.PI; return V(Math.cos(w) * q, -k * 10.5, Math.sin(w) * q); }), m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 8, .5, 4), garn); m.castShadow = true; netz.add(m); }
