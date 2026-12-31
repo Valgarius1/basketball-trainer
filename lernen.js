@@ -58,7 +58,7 @@
     wand: { H: 50, frei: 1, stand: 1, marke: 1, lauf: [[0, { st: 'L', ...STEH, aR: 20, eR: 30, aL: 20, eL: 30 }], [.36, { hL: 50, kL: 76, hR: 52, kR: 78, lean: 28, aR: -45, eR: 12, aL: -45, eL: 12 }], [.6, { hL: -3, kL: 3, hR: -1, kR: 4, lean: 2, aR: 130, eR: 35, aL: 120, eL: 50, fz: -55 }]], air: [[.35, { aR: 174, eR: 6, aL: 90, eL: 50, hL: 2, kL: 12, hR: 4, kR: 14 }], [.52, { aR: 176, eR: 0 }], [.7, { aR: 150, eR: 15, aL: 50 }], [1, { ...AB, hL: 12, kL: 18, hR: 14, kR: 20, fz: 0 }]],
       caps: [['g', 0, 'Seitlich oder vor die Wand stellen'], ['g', .2, 'Schwung holen, Arme nach hinten', 16], ['u', .05, 'Arm erst hoch, dann ganz lang', 14], ['u', .42, 'Am höchsten Punkt tippen, Stelle merken', 20], ['u', .86, 'Weich landen, nächstes Mal höher tippen']] },
     wurf: { wurf: 1, H: 20, lauf: [[0, { st: 'L', hL: 4, kL: 8, hR: 12, kR: 14, lean: 4, aR: 30, eR: 85, aL: 32, eL: 85, bR: -4, bL: -10, b: .5 }], [.35, { hL: 40, kL: 70, hR: 46, kR: 74, lean: 12, aR: 18, eR: 95, aL: 20, eL: 95 }], [.6, { hL: 24, kL: 42, hR: 28, kR: 44, lean: 6, aR: 82, eR: 96, aL: 88, eL: 85, b: .3 }], [.76, { hL: -2, kL: 4, hR: 4, kR: 6, lean: 1, aR: 112, eR: 72, aL: 105, eL: 60, b: .15, fz: -50 }]], air: [[.4, { aR: 148, eR: 7, aL: 125, eL: 40, b: 0, hL: 2, kL: 12, hR: 6, kR: 14 }], [1, { aR: 146, eR: 4, aL: 110, eL: 50, hL: 8, kL: 14, hR: 12, kR: 16, fz: 0 }]], tD: .4,
-      caps: [['g', 0, 'Schulterbreit stehen, Ball vor dem Bauch'], ['g', .2, 'Aus den Knien starten', 26], ['g', .5, 'Ellenbogen etwa im rechten Winkel unter dem Ball', 14], ['u', .1, 'Arm steil nach oben durchstrecken', 14], ['u', .55, 'Handgelenk klappt nach, Hand oben lassen', 20]] }
+      caps: [['g', 0, 'Ball sichern, Füße schulterbreit', 27], ['g', .2, 'Aus den Knien starten', 26], ['g', .5, 'Ellenbogen etwa im rechten Winkel unter dem Ball', 14], ['u', .1, 'Arm steil nach oben durchstrecken', 14], ['u', .55, 'Handgelenk klappt nach, Hand oben lassen', 20]] }
   };
 
   // ---------- Figur berechnen ----------
@@ -131,74 +131,42 @@
     c.t0 = def.wurf ? c.fr[c.iD].t : c.tT;
     return c;
   }
-  // ---------- Echte Bewegungen (Motion Capture, CMU Graphics Lab) ----------
-  let basis = null; const PKT = [0, 11, 12, 13, 14, 15, 16, 19, 20, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
-  function einlesen(buf) { const n = new DataView(buf).getUint32(0, true), kopf = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), d = new Int16Array(buf.slice(4 + n)); let p = 0; basis = {}; for (const k in kopf) { const [N, a, b] = kopf[k], fr = []; for (let i = 0; i < N; i++) { const o = {}; for (const q of PKT) { o[q] = [d[p] / 20, d[p + 1] / 20, d[p + 2] / 20]; p += 3; } fr.push(o); } basis[k] = { fr, a, b }; } }
+  // ---------- Fertige Bewegungen ----------
+  // Grundlage sind Aufnahmen der CMU Graphics Lab Motion Capture Database, vorab auf unser Skelett übertragen und mit Ball, Korb und Flugbahn verrechnet.
+  // Datei: Länge, Kopf (JSON je Clip: ort = Anfang, N Bilder, ab/auf/iD in 60stel, rim, spuren, caps = Bild je Hinweis), dann int16 in 1/20 cm: Gelenke mit 30 Bildern/s, Ball mit 60.
+  let basis = null; const PKT = [0, 11, 12, 13, 14, 15, 16, 19, 20, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40];
+  function einlesen(buf) { const n = new DataView(buf).getUint32(0, true), kopf = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), d = new Int16Array(buf.slice(4 + n)); basis = {}; for (const k in kopf) { const q = kopf[k]; basis[k] = { ...q, d, j: q.ort, b: q.ort + q.N * PKT.length * 3 }; } }
+  // Zwischenbilder: Knochen wieder auf ihre echte Länge bringen, kein Fuß unter dem Boden
+  function richten(o, v) {
+    const lang = (a, b) => Math.hypot(v[a][0] - v[b][0], v[a][1] - v[b][1], v[a][2] - v[b][2]), schieb = (p, d) => p.map((x, n) => x + d[n]), ende = (a, b) => { const d = minus(o[b], o[a]); o[b] = plus(o[a], mal(norm(d), lang(a, b))); };
+    const h = misch(o[23], o[24], .5), r = mal(norm(minus(o[24], o[23])), lang(23, 24) / 2); o[24] = plus(h, r); o[23] = minus(h, r);
+    for (const i of [0, 1]) {
+      const tief = Math.min(o[29 + i][1], o[31 + i][1]); if (tief < 0) for (const k of [27, 29, 31]) o[k + i] = schieb(o[k + i], [0, -tief, 0]);
+      for (const [a, m, z, rest] of [[11, 13, 15, [19, 39]], [23, 25, 27, [29, 31]]]) { const alt = o[z + i], [mi, en] = kette(o[a + i], alt, lang(a + i, m + i), lang(m + i, z + i), minus(o[m + i], o[a + i]), .9995), d = minus(en, alt); o[m + i] = mi; o[z + i] = en; for (const k of rest) o[k + i] = schieb(o[k + i], d); }
+      ende(15 + i, 19 + i);
+    }
+  }
+  // Drehung des Balls: in der Hand dreht er sich nur mit der Hand, frei rollt er, nach dem Wurf mit Rückwärtsdrall
+  function drall(fr, q) {
+    let w = .4, vor = null; fr.forEach((f, i) => {
+      const nah = [16, 15].map(k => [Math.hypot(...f.ball.map((v, n) => v - f.o[k][n] - (f.o[k + 4][n] - f.o[k][n]) * .42)), k]).sort((a, b) => a[0] - b[0])[0], k = nah[1], g = Math.atan2(f.o[k + 4][1] - f.o[k][1], f.o[k + 4][0] - f.o[k][0]);
+      if (nah[0] < 17) { if (vor && vor[0] === k) { let d = g - vor[1]; d -= Math.round(d / 6.2832) * 6.2832; w -= Math.max(-.3, Math.min(.3, d)); } vor = [k, g]; } else { vor = null; w += q.schleife ? .05 : i > q.iD ? (q.ab && !q.spuren?.length ? (f.ball[1] > 300 || i < q.iD + 60 ? -.22 : .03) : -.05) : .09; }
+      f.dreh = w; });
+  }
+  function aufbauen(name, def) {
+    const q = basis[name], W = PKT.length * 3, { d, N } = q, B = q.B, lauf = !!q.schleife, bild = i => q.j + (lauf ? ((i % N) + N) % N : Math.max(0, Math.min(N - 1, i))) * W, fr = [];
+    for (let i = 0; i < B; i++) { const g = i >> 1, h = i & 1, o = {}, a = bild(g - 1), b = bild(g), c = bild(g + 1), e = bild(g + 2); PKT.forEach((k, n) => { n *= 3; const w = m => (h ? (9 * (d[b + n + m] + d[c + n + m]) - d[a + n + m] - d[e + n + m]) / 16 : d[b + n + m]) / 20; o[k] = [w(0), w(1), w(2)]; }); if (h) richten(o, fr[i - 1].o); const r = q.b + i * 3; fr.push({ t: i / FPS, o, ball: q.ball ? [d[r] / 20, d[r + 1] / 20, d[r + 2] / 20] : [0, 0, 0], hip: (o[23][0] + o[24][0]) / 2 }); }
+    if (q.ball) drall(fr, q);
+    if (lauf) { const e = B / FPS; return { fr, T: e, tT: 1e9, e: 1e9, iD: 1e9, frei: true, stand: 1, drib: 1, ohneBall: false, spuren: [], rim: 0, t0: 0, caps: def.caps.map((c, i) => [i * e / def.caps.length, c, def.fokus[i]]), tipps: def.tipps }; }
+    const tT = q.ab / FPS, T = (q.auf - q.ab) / FPS;
+    return { fr, T, tT, e: tT + T, iD: q.iD, ohneBall: !q.ball, frei: !!def.frei, kiste: !!def.kiste, marke: q.marke || null, spuren: (def.spuren && q.spuren || []).map(([i, x, z]) => ({ t: i / FPS, x, z })), rim: q.rim || 0, wurf: !!def.wurf, t0: def.wurf ? q.iD / FPS : tT, sicht: q.sicht, caps: def.caps.map(([, , t, j], i) => [q.caps[i] / FPS, t, j]) };
+  }
   const huefte = o => [0, 1, 2].map(i => (o[23][i] + o[24][i]) / 2), plus = (a, b) => a.map((v, i) => v + b[i]), minus = (a, b) => a.map((v, i) => v - b[i]), mal = (a, f) => a.map(v => v * f), skal = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }, misch = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f), weich = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const rel = o => { const h = huefte(o), q = {}; for (const k of PKT) q[k] = minus(o[k], h); return q; }, abs = (q, h) => { const o = {}; for (const k in q) o[k] = plus(q[k], h); return o; }, mischO = (a, b, f) => { if (f <= 0) return a; if (f >= 1) return b; const o = {}; for (const k in a) o[k] = b[k] ? misch(a[k], b[k], f) : a[k]; return o; };
-  const drehO = (q, w) => { if (!w) return q; const c = Math.cos(w * D), n = Math.sin(w * D), o = {}; for (const k in q) { const [x, y, z] = q[k]; o[k] = [x * c - z * n, y, z * c + x * n]; } return o; };
   // Zwei-Gelenk-Kette: Mitte so legen, dass das Ende am Ziel ist
-  function kette(a, z, l1, l2, pol) { let d = minus(z, a), L = Math.hypot(...d); const m = (l1 + l2) * .995; if (L > m) { d = mal(d, m / L); L = m; z = plus(a, d); } const u = norm(d); let p = minus(pol, mal(u, skal(pol, u))); p = norm(p); const c = Math.max(-1, Math.min(1, (l1 * l1 + L * L - l2 * l2) / (2 * l1 * L))); return [plus(plus(a, mal(u, l1 * c)), mal(p, l1 * Math.sqrt(1 - c * c))), z]; }
+  function kette(a, z, l1, l2, pol, mx = .995) { let d = minus(z, a), L = Math.hypot(...d); const m = (l1 + l2) * mx; if (L > m) { d = mal(d, m / L); L = m; z = plus(a, d); } const u = norm(d); let p = minus(pol, mal(u, skal(pol, u))); p = norm(p); const c = Math.max(-1, Math.min(1, (l1 * l1 + L * L - l2 * l2) / (2 * l1 * L))); return [plus(plus(a, mal(u, l1 * c)), mal(p, l1 * Math.sqrt(1 - c * c))), z]; }
   function arm(o, i, hand, richt, pol) { const [e, w] = kette(o[11 + i], hand, L.arm, L.unter, pol || [-.7, -.6, i ? .5 : -.5]); o[13 + i] = e; o[15 + i] = w; o[19 + i] = plus(w, mal(norm(richt), L.hand)); }
-  // Beide Hände am Ball: rechts von hinten unten, links seitlich
-  function halten(o, b, f) { const v = {}; for (const k of [13, 14, 15, 16, 19, 20]) v[k] = o[k]; arm(o, 1, plus(b, [-11, -4, 12]), [.8, .35, -.35]); arm(o, 0, plus(b, [-9, -1, -13]), [.85, .2, .35]); if (f < 1) for (const k in v) o[k] = misch(v[k], o[k], f); }
-  function einarm(o, b, f, i = 1) { const v = {}; for (const k of [13 + i, 15 + i, 19 + i]) v[k] = o[k]; arm(o, i, plus(b, [-9, 12, i ? 3 : -3]), [.85, -.5, 0]); if (f < 1) for (const k in v) o[k] = misch(v[k], o[k], f); }
   const flug = (p, q, s, t) => { const v = (q[1] - p[1]) / t + G * t / 2, z = s * t; return [p[0] + (q[0] - p[0]) * s, p[1] + v * z - G * z * z / 2, p[2] + (q[2] - p[2]) * s]; }; // freier Wurf p nach q in t Sekunden
   const spur = (K, t) => { let i = 0; while (i < K.length - 2 && K[i + 1][0] <= t) i++; const [a, p] = K[i], [b, q] = K[i + 1], u = Math.max(0, Math.min(1, (t - a) / (b - a))), m = k => k <= 0 || k >= K.length - 1 ? [0, 0, 0] : mal(minus(K[k + 1][1], K[k - 1][1]), 1 / (K[k + 1][0] - K[k - 1][0])), d = b - a, u2 = u * u, u3 = u2 * u, A = m(i), B = m(i + 1); return p.map((v, n) => v * (2 * u3 - 3 * u2 + 1) + d * A[n] * (u3 - 2 * u2 + u) + q[n] * (3 * u2 - 2 * u3) + d * B[n] * (u3 - u2)); };
-
-  function sprungEcht(def, zwei) {
-    const Q = basis[zwei ? 'lauf2' : 'lauf1'], st = zwei ? 44 : 0, a = Q.a - st, tT = a / FPS, src = Q.fr.slice(st), nM = Q.b - Q.a, alt = def.lauf[def.lauf.length - 1], uD = def.tD ?? .5, ball = !def.H;
-    const yawE = def.air.reduce((y, [, k]) => k.yaw ?? y, 0), LQ = basis.lauf1, lan = LQ.fr.slice(LQ.b), h0 = huefte(src[a]), hL = huefte(lan[0]), v0 = Math.min(zwei ? 175 : 235, (h0[0] - huefte(src[a - 5])[0]) * FPS / 5);
-    const run = H => {
-      const dh = h0[1] - hL[1], vy = Math.sqrt(2 * G * H), T = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(0, dh))) / G, N = Math.round(T * FPS), keys = [[0, { ...def.lauf.reduce((o, [, k]) => ({ ...o, ...k }), {}), ...(ball ? { aR: 92, eR: 82, aL: 92, eL: 82, b: .5 } : {}), yaw: 0 }], ...def.air]; void alt;
-      keys._ = {}; for (const n in BASE) { const K = keys.filter(([, k]) => typeof k[n] === 'number').map(([t, k]) => [t, k[n]]); if (!K.length || K[0][0] > 0) K.unshift([0, BASE[n]]); keys._[n] = K; }
-      const fr = []; for (let i = 0; i <= a; i++) fr.push({ o: src[i], b: .5 });
-      let x = h0[0]; for (let i = 1; i <= N; i++) { const u = i / N, s = i / FPS; x += v0 / FPS * (u > uD ? (ball ? .16 : .5) : 1 - .35 * u); const q = kurve(keys, u), fk = rel(figur(q)), m0 = u > .5 ? rel(LQ.fr[Math.min(LQ.b, LQ.a + Math.round(u * (LQ.b - LQ.a)))]) : rel(src[a + Math.round(u * nM)]), wF = weich(0, .2, u) * (1 - weich(.8, 1, u)), o = mischO(drehO(m0, u > .5 ? yawE : 0), fk, wF); if (u > .7) for (const k of [13, 14, 15, 16, 19, 20]) o[k] = misch(o[k], fk[k], 1 - weich(.9, 1.3, u)); fr.push({ o: abs(o, [x, h0[1] + vy * s - G * s * s / 2, h0[2] * (1 - u)]), b: Math.max(0, Math.min(1, q.b)), u }); }
-      const letzte = rel(fr[fr.length - 1].o), ab = huefte(fr[fr.length - 1].o); for (let i = 1; i < 60 && i < lan.length; i++) { const p = lan[i], h = huefte(p), o = drehO(rel(p), yawE); for (const k of [13, 14, 15, 16, 19, 20]) o[k] = misch(letzte[k], o[k], weich(0, 26, i)); fr.push({ o: abs(o, [ab[0] + (h[0] - hL[0]) * .45, h[1] + (ab[1] - hL[1]) * Math.max(0, 1 - i / 8), h[2] - hL[2]]), b: 0 }); }
-      const iD = Math.round(a + uD * N); return { fr, T, tT, e: tT + T, iD, a, N };
-    };
-    const ballLage = c => { // Ball: aufnehmen, an die Hüfte ziehen, vor dem Körper hochreißen
-      const f = c.fr, L0 = i => huefte(f[i].o), an = (i, p) => plus(L0(i), p), n0 = 0;
-      const S = zwei ? [[c.a - 26, [30, 6, 20]], [c.a - 18, [22, 12, 24]], [c.a - 9, [34, 26, 8]], [c.a, [33, 52, 3]]] : [[c.a - 41, [36, -2, 18]], [c.a - 31, [20, 12, 26]], [c.a - 20, [32, 20, 6]], [c.a - 10, [26, 26, -10]], [c.a, [33, 54, 3]]], K = S.map(([i, p]) => [i, p]), f0 = K[0][0]; void n0;
-      for (let i = 0; i < f.length; i++) { const q = f[i];
-        if (i < f0) { if (zwei) { const lo = c.a - 48, bo = c.a - 37; if (i <= lo) { const p = an(i, spur([[0, [40, -4, 26]], [lo - 14, [42, 4, 27]], [lo, [44, -30, 30]]], i)); q.ball = p; q.o = { ...q.o }; einarm(q.o, p, 1); } else { const p = an(lo, [44, -30, 30]), m = [an(bo, [46, 0, 28])[0], 12, 26], z = an(f0, K[0][1]); q.ball = i < bo ? flug(p, m, (i - lo) / (bo - lo), (bo - lo) / FPS) : flug(m, z, (i - bo) / (f0 - bo), (f0 - bo) / FPS); if (i > f0 - 6) { q.o = { ...q.o }; halten(q.o, q.ball, weich(f0 - 6, f0, i) * .9); } } }
-          else { const z = an(f0, K[0][1]), m = [z[0] - 34, 12, 22]; q.ball = flug(m, z, i / f0, f0 / FPS); q.o = { ...q.o }; halten(q.o, plus(q.ball, [0, 0, 0]), weich(f0 - 7, f0, i)); } }
-        else if (i <= c.a) { q.ball = an(i, spur(K, i)); q.o = { ...q.o }; halten(q.o, q.ball, 1); }
-        else if (i <= c.iD) { const w = weich(0, .2, q.u), z = handBall(q.o, q.b), g = an(i, [33, 54, 3]); if (w < 1) { const p = misch(g, z, w); q.o = { ...q.o }; const v = {}; for (const k of [13, 14, 15, 16, 19, 20]) v[k] = q.o[k]; halten(q.o, p, 1); for (const k in v) q.o[k] = misch(q.o[k], v[k], w); q.ball = misch(p, handBall(q.o, q.b), w); } else q.ball = z; }
-      } };
-    let c; if (def.H) c = run(def.H); else { let lo = 20, hi = 170; for (let k = 0; k < 13; k++) { const m = (lo + hi) / 2; c = run(m); if (handBall(c.fr[c.iD].o, c.fr[c.iD].b)[1] < RIM + 13) lo = m; else hi = m; } c.H = hi; }
-    if (ball) ballLage(c); c.fr.forEach((f, i) => { f.t = i / FPS; f.hip = huefte(f.o)[0]; f.ball ||= [0, 0, 0]; });
-    c.ohneBall = !ball; c.wurf = false; c.frei = !!def.frei; c.kiste = false; c.marke = null; c.t0 = tT; c.rim = c.ohneBall ? c.fr[c.iD].o[20][0] + 24 : c.fr[c.iD].ball[0];
-    if (ball) { const B = c.fr[c.iD].ball; for (let i = c.iD + 1; i < c.fr.length; i++) { const s = (i - c.iD) / FPS; let h = B[1] - 330 * s - G / 2 * s * s; if (h < 12) { const t0 = (-330 + Math.sqrt(330 * 330 + 2 * G * (B[1] - 12))) / G, r = s - t0; h = Math.max(12, 12 + 330 * r - G / 2 * r * r); } const w = Math.max(0, s - .22); c.fr[i].ball = [c.rim + 95 * w, h, B[2] * Math.max(0, 1 - s * 8) - 70 * w]; } }
-    // Fußspuren: die letzten drei Bodenkontakte
-    const ko = []; for (const f of [0, 1]) { let b = -1; for (let i = 0; i <= a; i++) { const o = c.fr[i].o, y = Math.min(o[29 + f][1], o[31 + f][1]) < 3.2, v = i ? Math.abs(o[27 + f][0] - c.fr[i - 1].o[27 + f][0]) * FPS < 210 : false; if (y && v) { if (b < 0) b = i; } else { if (b >= 0 && i - b > 2) ko.push([b, f]); b = -1; } } if (b >= 0) ko.push([b, f]); }
-    c.spuren = def.spuren ? ko.sort((p, q) => p[0] - q[0]).slice(-3).map(([i, f]) => { const o = c.fr[Math.min(a, i + 3)].o; return { t: i / FPS, x: (o[29 + f][0] + o[31 + f][0]) / 2, z: o[31 + f][2] }; }) : [];
-    const T0 = alt[0]; c.caps = def.caps.map(([k, v, t, j]) => [k === 'g' ? tT * Math.min(1, v / T0) : tT + v * c.T, t, j]).sort((p, q) => p[0] - q[0]); return c;
-  }
-  // Sprünge aus dem Stand: echte Hocke und echter Absprung
-  function standEcht(def, art) {
-    const Q = basis.hocke; let F = [];
-    if (art === 'drop') { // Stufe, fallen lassen, kurz landen, sofort hoch
-      const steh = rel(Q.fr[172]), fall = rel(Q.fr[113]), y0 = huefte(Q.fr[172])[1] + 30, n1 = 16, nF = 17, yL = huefte(Q.fr[118])[1];
-      for (let i = 0; i < n1 + nF; i++) { const f = weich(4, n1 + 10, i), s = Math.max(0, i - n1 + 1) / FPS, h = [-6 + 56 * weich(0, n1 + nF, i), Math.max(yL, y0 - 3 * weich(4, n1, i) - G / 2 * s * s * 1.05), 0], o = mischO(steh, fall, f), knieVor = Math.sin(Math.PI * weich(2, n1 + 8, i)); o[26] = plus(o[26], [14 * knieVor, 10 * knieVor, 0]); for (const k of [28, 30, 32]) o[k] = plus(o[k], [16 * knieVor, 6 * knieVor, 0]); F.push(abs(o, h)); }
-      const land = [118, 119, 121, 123, 125]; for (const [n, i] of land.entries()) { const o = Q.fr[i], h = huefte(o); F.push(abs(rel(o), [50, h[1], 0])); void n; }
-      const vor = F.length; for (let i = 74; i < Q.fr.length; i++) { const o = rel(Q.fr[i]), f = Math.min(1, (i - 73) / 6), h = huefte(Q.fr[i]), l = F[vor - 1]; F.push(abs(mischO(rel(l), o, weich(0, 1, f)), [50, huefte(l)[1] + (h[1] - huefte(l)[1]) * weich(0, 1, f), 0])); }
-      var a = vor + Q.a - 74, b = vor + Q.b - 74;
-    } else { F = Q.fr.slice(20).map(o => o); a = Q.a - 20; b = Q.b - 20; }
-    const N = b - a, hoch = (o, i, f, w) => { if (f <= 0) return; const v = {}; for (const k of [13 + i, 15 + i, 19 + i]) v[k] = o[k]; const s = o[11 + i]; arm(o, i, plus(s, w), [.1, 1, 0], [.3, -.2, i ? 1 : -1]); for (const k in v) o[k] = misch(v[k], o[k], f); };
-    const fr = F.map((o, i) => { o = { ...o }; const u = (i - a) / N, f = weich(-.12, .3, u) * (1 - weich(.72, 1.05, u)), sh = 9 * f; o[11] = plus(o[11], [0, sh, 0]); o[12] = plus(o[12], [0, sh, 0]); hoch(o, 1, f, [4, 64.5, 1]); hoch(o, 0, f, art === 'wand' ? [34, 30, -8] : [4, 64.5, -1]); return { t: i / FPS, o, hip: huefte(o)[0], ball: [0, 0, 0] }; });
-    const tT = a / FPS, T = N / FPS, iD = Math.round(a + N * .5), T0 = def.lauf[def.lauf.length - 1][0]; return { fr, T, tT, e: tT + T, iD, ohneBall: true, frei: true, kiste: art === 'drop', marke: art === 'wand' ? plus(fr[iD].o[20], [3, 0, 0]) : null, spuren: [], rim: 0, wurf: false, t0: tT, caps: def.caps.map(([k, v, t, j]) => [k === 'g' ? tT * v / T0 : tT + v * T, t, j]) };
-  }
-  // Sprungwurf aus dem Dribbling
-  function wurfEcht(def) {
-    const Q = basis.wurf, st = 30, F = Q.fr.slice(st, 156).map(o => ({ ...o })), a = Q.a - st, b = Q.b - st, iR = 110 - st, auf = 73 - st, los = 47 - st, bo = 60 - st, mitte = o => plus(misch(misch(o[15], o[19], .75), misch(o[16], o[20], .75), .6), [2, 6, 0]);
-    const x0 = huefte(F[0])[0]; F.forEach(o => { for (const k in o) o[k] = [o[k][0] - x0, o[k][1], o[k][2]]; }); const hR = o => plus(misch(o[16], o[20], .8), [3, -11, 0]), B = [];
-    const p1 = hR(F[los]), z1 = mitte(F[auf]), m1 = [(p1[0] + z1[0]) / 2, 12, (p1[2] + z1[2]) / 2];
-    for (let i = 0; i < F.length; i++) B.push(i <= los ? hR(F[i]) : i < bo ? flug(p1, m1, (i - los) / (bo - los), (bo - los) / FPS) : i < auf ? flug(m1, z1, (i - bo) / (auf - bo), (auf - bo) / FPS) : i <= iR ? misch(mitte(F[i]), plus(misch(F[i][16], F[i][20], .85), [6, 9, -2]), weich(auf + 14, iR - 4, i)) : null);
-    const P = B[iR], rim = P[0] + 330, tf = .95, vy = (RIM + 4 - P[1]) / tf + G * tf / 2; for (let i = iR + 1; i < F.length; i++) { const s = (i - iR) / FPS; B[i] = s < tf ? [P[0] + 330 * s / tf, P[1] + vy * s - G / 2 * s * s, P[2] * (1 - s / tf)] : [rim, Math.max(12, RIM + 4 - 300 * (s - tf)), 0]; }
-    while (F.length < iR + 82) { const i = F.length, s = (i - iR) / FPS; F.push(F[F.length - 1]); B.push(s < tf ? [P[0] + 330 * s / tf, P[1] + vy * s - G / 2 * s * s, P[2] * (1 - s / tf)] : [rim, RIM + 4 - 300 * (s - tf), 0]); }
-    const fr = F.map((o, i) => ({ t: i / FPS, o, ball: B[i], hip: huefte(o)[0] })), tT = a / FPS, T = (b - a) / FPS; return { fr, T, tT, e: tT + T, iD: iR, ohneBall: false, frei: false, kiste: false, marke: null, spuren: [], rim, wurf: true, t0: iR / FPS, caps: [[0, 'Ball sichern, Füße schulterbreit', 27], [(auf + 4) / FPS, 'Aus den Knien starten', 26], [(auf + 15) / FPS, 'Ellenbogen etwa im rechten Winkel unter dem Ball', 14], [(iR - 6) / FPS, 'Arm steil nach oben durchstrecken', 14], [(iR + 7) / FPS, 'Handgelenk klappt nach, Hand oben lassen', 20]] };
-  }
 
   // ---------- Dribbeln: Ball mit echter Physik, Hände folgen ihm, Füße stehen fest ----------
   const R1 = { M: [30, 48, 30], P: [25, 66, 33], R: [31, 45, 29], F: [36, 12, 29] };
@@ -238,10 +206,10 @@
   const cache = {};
   function clip(name) {
     if (cache[name]) return cache[name];
-    if (DRIB[name]) return cache[name] = dribbeln(DRIB[name]);
+    if (DRIB[name]) return cache[name] = basis?.[name] ? aufbauen(name, DRIB[name]) : dribbeln(DRIB[name]);
     const d = DUNKS[name]; let def = SPRUNG[name];
     if (d) def = { ...d, lauf: mit(d.zwei ? LAUF2 : LAUF1, d.zwei ? { ...HALT, .68: { aR: 15, eR: 60, aL: 15, eL: 60 }, .88: { aR: 20, eR: 65, aL: 20, eL: 65 }, 1.02: { aR: 85, eR: 75, aL: 85, eL: 75 } } : HALT), caps: [['g', 0, 'Zügiger Anlauf, Ball mit beiden Händen sichern', 20], ['g', d.zwei ? .62 : .5, d.zwei ? 'Beidbeinig stoppen und tief gehen' : 'Lang, kurz, und hoch', d.zwei ? 25 : 27], ...d.caps, ['u', .88, 'Weich auf beiden Füßen landen']] };
-    const bau = !basis ? bauen(def) : name === 'wurf' ? wurfEcht(def) : ['cmj', 'drop', 'wand'].includes(name) ? standEcht(def, name) : sprungEcht(def, !!d?.zwei || name === 'zwei');
+    const bau = basis?.[name] ? aufbauen(name, def) : bauen(def);
     if (def.stand) bau.stand = 1; return cache[name] = Object.assign(bau, { tipps: d?.tipps });
   }
 
@@ -317,23 +285,26 @@
   // o: { phi, hoehe, puls (0..1 oder null), fokus, bild }
   const FARB = () => root.Lernen.farben || { ink: '#ffffff', gegen: '#12141c', ziel: '#ffc21a', team: ['weiss', 'schwarz'] };
   function zeichne(c, cl, i, o = {}) {
-    const g = flaeche(c, o.hoehe || Math.min(500, (c.clientWidth || 360) * 1.18)), { x, w, h } = g, nah = cl.stand && cl.frei, k = (h - 42) / (cl.drib ? 258 : nah ? 345 : 424), phi = o.phi || 0, f = cl.fr[i], breit = w / k, cs = Math.cos(phi);
-    let m; if (nah) m = cl.drib ? 14 : cl.kiste ? 34 : 14; else if (cl.wurf) m = Math.min(cl.rim + 50 - breit / 2, Math.max(f.hip - 90 + breit / 2, i > cl.iD ? f.ball[0] - breit * .12 : -999)); else if (cl.frei) m = cl.fr[Math.round(cl.tT * FPS)].hip - 40; else m = Math.min(cl.rim + 78 - breit / 2, f.hip + breit * .08);
+    const g = flaeche(c, o.hoehe || Math.min(500, (c.clientWidth || 360) * 1.18)), { x, w, h } = g, nah = cl.stand && cl.frei, phi = o.phi || 0, f = cl.fr[i], cs = Math.cos(phi); let k = (h - 42) / (cl.drib ? 258 : nah ? 345 : cl.wurf ? 330 : 424), breit = w / k, m;
+    if (nah) m = cl.drib ? 14 : cl.kiste ? 34 : 14;
+    else if (cl.wurf) { // erst nah am Spieler, beim Loslassen fährt die Kamera zurück, bis Spieler und Korb im Bild sind
+      const s = weich(cl.iD - 6, cl.iD + 34, i), S = cl.fr[Math.min(i, cl.iD + 20)].hip, k2 = Math.min(k, w / (cl.rim - S + 175)), nahM = f.hip + breit * .06; k *= (k2 / k) ** s; breit = w / k; m = nahM + ((S - 78 + cl.rim + 97) / 2 - nahM) * s; }
+    else if (cl.frei) m = f.hip + breit * .04; else m = Math.max(Math.min(cl.rim + 78 - breit / 2, f.hip + breit * .08), f.hip - breit * .3);
     if (!nah && !cl.wurf && !cl.frei) m += (Math.min(cl.rim - 30, f.hip + 60) - m) * (1 - cs) * .8;
-    const P = kamera(w, h, k, m, phi), frisch = f.ball[0] * .03 + f.t * 4, d3 = raum(g, { k, mitte: m, phi, rim: cl.frei ? null : cl.rim, wackel: wackelt(cl, i), ball: cl.ohneBall ? null : f.ball, dreh: frisch, kiste: cl.kiste, grund: o.grund, marke: cl.marke ? [cl.marke[0] + 7, cl.marke[1]] : null, figuren: [{ o: f.o, team: o.team || FARB().team[0] }] });
+    const P = kamera(w, h, k, m, phi), frisch = f.dreh ?? f.ball[0] * .03 + f.t * 4, d3 = raum(g, { k, mitte: m, phi, rim: cl.frei ? null : cl.rim, wackel: wackelt(cl, i), zug: zug(cl, i), ball: cl.ohneBall ? null : f.ball, dreh: frisch, kiste: cl.kiste, grund: o.grund, marke: cl.marke ? [cl.marke[0] + 7, cl.marke[1]] : null, figuren: [{ o: f.o, team: o.team || FARB().team[0] }] });
     if (!d3) { halle(g, k); bretter(x, P, m); if (!cl.frei) { feld(x, P, cl.rim); korb(x, P, cl.rim, 0, wackelt(cl, i)); } }
     if (cl.marke && !d3) { const [mx, mh] = [cl.marke[0] + 7, cl.marke[1]]; linie(x, P, [[mx, 0, -110], [mx, 390, -110], [mx, 390, 70], [mx, 0, 70]], 1); x.fillStyle = '#ffffff12'; x.fill(); x.strokeStyle = '#ffffff55'; x.lineWidth = 2; x.stroke(); x.strokeStyle = '#ffffff'; x.lineWidth = 4; linie(x, P, [[mx, mh, -60], [mx, mh, 60]]); x.stroke(); const q = P([mx, mh + 14, 0]); x.fillStyle = '#ffffff'; x.font = '700 15px Mona,-apple-system,sans-serif'; x.textAlign = 'center'; x.fillText('Marke', Math.min(w - 30, q[0]), q[1]); x.textAlign = 'left'; }
     for (const [n, s] of cl.spuren.entries()) if (f.t >= s.t) { const q = P([s.x, 0, s.z]); x.fillStyle = FARB().ink + 'c0'; x.beginPath(); x.ellipse(q[0], q[1], 13 * q[2], 4 * q[2], 0, 0, 7); x.fill(); if (n) { const v = cl.spuren[n - 1], a = P([v.x, 0, 60]), b = P([s.x, 0, 60]); if (s.x - v.x > 12) { x.strokeStyle = FARB().ink; x.lineWidth = 2; x.beginPath(); x.moveTo(a[0] + 3, a[1]); x.lineTo(b[0] - 3, b[1]); x.stroke(); x.fillStyle = FARB().ink; x.font = '700 14px Mona,-apple-system,sans-serif'; x.textAlign = 'center'; x.fillText(n === 1 ? 'lang' : 'kurz', (a[0] + b[0]) / 2, a[1] + 16); x.textAlign = 'left'; } } }
     if (cl.kiste && !d3) { const Q = [[-34, 24], [-34, 0], [22, 0], [22, 24]]; const v = (a, b, z) => [a, b, z]; linie(x, P, [v(-34, 30, -30), v(24, 30, -30), v(24, 30, 30), v(-34, 30, 30)], 1); x.fillStyle = '#5b5d6b'; x.fill(); linie(x, P, [v(-34, 30, 30), v(24, 30, 30), v(24, 0, 30), v(-34, 0, 30)], 1); x.fillStyle = '#3b3c47'; x.fill(); if (phi > .05) { linie(x, P, [v(-34, 30, -30), v(-34, 30, 30), v(-34, 0, 30), v(-34, 0, -30)], 1); x.fillStyle = '#2b2c35'; x.fill(); } }
-    if (o.grund !== false && !cl.ohneBall && i > cl.tT * FPS && i < cl.iD + (cl.wurf ? 80 : 22)) { const a = Math.round(cl.tT * FPS), e = Math.min(i, cl.iD + (cl.wurf ? 60 : 0)), s0 = Math.max(a, e - 30); x.lineCap = x.lineJoin = 'round'; for (const [b, al] of [[3.2, 1]]) { x.strokeStyle = FARB().ink; x.lineWidth = b; x.beginPath(); for (let n = s0; n <= e; n++) { const p = P(cl.fr[n].ball); n > s0 ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]); } x.stroke(); } }
-    const los = !cl.ohneBall && i > cl.iD, dr = f.ball[0] * .02 + f.t * 3; if (!d3) { if (los) { const p = P(f.ball); ball(x, p, 12 * p[2], dr); }
+    if (o.grund !== false && !cl.ohneBall && i > (cl.wurf ? cl.iD : cl.tT * FPS) && i < cl.iD + (cl.wurf ? 80 : 22)) { const a = cl.wurf ? cl.iD - 2 : Math.round(cl.tT * FPS), e = Math.min(i, cl.iD + (cl.wurf ? 60 : 0)), s0 = Math.max(a, e - 30); x.lineCap = x.lineJoin = 'round'; for (const [b, al] of [[3.2, 1]]) { x.strokeStyle = FARB().ink; x.lineWidth = b; x.beginPath(); for (let n = s0; n <= e; n++) { const p = P(cl.fr[n].ball); n > s0 ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]); } x.stroke(); } }
+    const los = !cl.ohneBall && i > cl.iD, dr = f.dreh ?? f.ball[0] * .02 + f.t * 3; if (!d3) { if (los) { const p = P(f.ball); ball(x, p, 12 * p[2], dr); }
     if (los && !cl.frei) korb(x, P, cl.rim, 1, wackelt(cl, i)); mensch(x, f.o, P, ROT, cl.ohneBall || los ? null : f.ball, dr); if (!los && !cl.frei) korb(x, P, cl.rim, 1, 0); }
     if (o.puls != null && o.fokus != null) { const p = P(f.o[o.fokus]); ring(x, p, 17 * p[2] + 2, '#ffffff', 1 - o.puls); }
   }
   // Startseite: Figur auf der Höhe, die deine Hand erreicht, daneben ein Maßband vom Boden bis über den Ring
   function held(c, o) {
     const cl = clip('Einhändig'), g = flaeche(c, o.hoehe), { x, w, h } = g, unten = o.unten || 150, phi = o.phi ?? .38, hoch = Math.max(345, o.ziel + 22), k = (h - unten - (o.oben || 60)) / hoch, y0 = h - unten;
-    const f = cl.fr[Math.round((cl.tT + cl.T * .4) * FPS)], dh = Math.max(-70, o.hand - f.o[20][1] - 9) + Math.sin(o.t * 1.6) * 1.2, rx = cl.rim, m = rx - 44 - 26 / k * .3;
+    const f = cl.fr[cl.ohneBall ? cl.iD : cl.iD - 5], dh = Math.max(-70, o.hand - f.o[20][1] - 9) + Math.sin(o.t * 1.6) * 1.2, rx = cl.rim, m = rx - 44 - 26 / k * .3;
     const P = kamera(w, h, k, m, phi, w / 2, y0), v = p => [p[0], p[1] + dh, p[2]], q = {}; for (const n in f.o) q[n] = v(f.o[n]);
     if (!raum(g, { k, mitte: m, phi, rim: rx, bodenY: y0, ball: v(f.ball), dreh: .4, figuren: [{ o: q, team: FARB().team[0] }] })) { halle(g, k, unten); feld(x, P, rx); korb(x, P, rx, 0, 0); mensch(x, q, P, WEISS, v(f.ball), 0); korb(x, P, rx, 1, 0); }
     const Y = cm => y0 - cm * k, X = 18; x.strokeStyle = x.fillStyle = FARB().ink; x.lineCap = 'butt'; x.lineWidth = 2; x.beginPath(); x.moveTo(X, Y(0)); x.lineTo(X, Y(hoch - 8)); x.stroke(); x.lineWidth = 1.5; x.beginPath(); for (let a = 0; a <= hoch - 8; a += 10) { x.moveTo(X, Y(a)); x.lineTo(X + (a % 50 ? 7 : 15), Y(a)); } x.stroke();
@@ -342,6 +313,8 @@
     const zahl = cm => (cm / 100).toFixed(2).replace('.', ',') + ' m'; if (o.gemessen) { if (o.hand < o.ziel) marke(o.ziel, 'Ziel ' + zahl(o.ziel), 1, 0); marke(o.hand, 'Du ' + zahl(o.hand), 0, 1); } else marke(o.ziel, 'Ziel ' + zahl(o.ziel), 1, 0);
   }
   const wackelt = (cl, i) => { const s = (i - cl.iD) / FPS - (cl.wurf ? .95 : 0); return cl.ohneBall || s < 0 || s > .6 ? 0 : Math.sin(s * 22) * Math.exp(-s * 6) * .9; };
+  // Ring gibt nach, solange die Hand daran zieht, und schwingt aus
+  const zug = (cl, i) => { const s = i - cl.iD - 2; return cl.ohneBall || cl.wurf || cl.drib || s < 0 || s > 70 ? 0 : s < 9 ? weich(0, 4, s) : Math.cos((s - 9) * .75) * Math.exp(-(s - 9) * .11); };
   // Abspielplan: [Bild, Hinweisnummer, Puls]. An jedem wichtigen Punkt steht das Video kurz still.
   function plan(cl) {
     const out = []; let t = 0, n = 0; const T = cl.fr[cl.fr.length - 1].t;

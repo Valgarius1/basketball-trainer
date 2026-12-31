@@ -1,6 +1,6 @@
 // Macht die App offline nutzbar. Große KI-Dateien kommen aus dem Speicher, der Rest zuerst frisch aus dem Netz.
-const V = 'basketball-trainer-11';
-const FILES = ['./', 'app.js', 'analyse.js', 'lernen.js', 'three.js', 'szene.js', 'training.js', 'stil.css', 'spieler.bin', 'bewegung.bin', 'mona-sans.woff2', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
+const V = 'basketball-trainer-17';
+const FILES = ['./', 'app.js', 'analyse.js', 'lernen.js', 'three.js', 'szene.js', 'training.js', 'kamera.js', 'stil.css', 'spieler.bin', 'bewegung.bin', 'mona-sans.woff2', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
   ...['pose.js', 'pose_landmark_full.tflite', 'pose_solution_packed_assets.data', 'pose_solution_packed_assets_loader.js', 'pose_solution_simd_wasm_bin.js', 'pose_solution_simd_wasm_bin.wasm', 'pose_web.binarypb'].map(f => 'ki/' + f)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
