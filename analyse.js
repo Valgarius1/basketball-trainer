@@ -214,6 +214,29 @@
     };
   }
 
+  function drib(raw, prof) {
+    const fr = raw, px = scaleOf(fr, prof.cm), md = a => quant(a, .5), H = [0, 1].map(s => fr.map(f => (hipY(f) - f.p[P.wr[s]][1]) / px));
+    const ev = []; [0, 1].forEach(s => { // tiefster Punkt der Hand = Ball wird abgedrückt
+      const h = H[s].map((_, i) => { const w = H[s].slice(Math.max(0, i - 1), i + 2); return w.reduce((a, b) => a + b, 0) / w.length; }); let hoch = h[0], tief = h[0], iT = 0, runter = false;
+      for (let i = 1; i < h.length; i++) { if (runter) { if (h[i] < tief) { tief = h[i]; iT = i; } if (h[i] > tief + 5) { ev.push({ s, i: iT, t: fr[iT].t, hoch, hub: hoch - tief }); runter = false; hoch = h[i]; } } else { if (h[i] > hoch) hoch = h[i]; if (h[i] < hoch - 5) { runter = true; tief = h[i]; iT = i; } } }
+    });
+    ev.sort((a, b) => a.t - b.t); const E = []; for (const e of ev) { const l = E[E.length - 1]; if (l && e.t - l.t < .16) { if (e.hub > l.hub) E[E.length - 1] = e; } else E.push(e); }
+    if (E.length < 5) throw fehler('Ich habe zu wenig Dribblings erkannt. Film schräg von vorne, dribble 10 Sekunden am Stück und bleib ganz im Bild.');
+    const iv = E.slice(1).map((e, i) => e.t - E[i].t).filter(v => v < 1.6), takt = md(iv), sd = Math.sqrt(iv.reduce((s, v) => s + (v - takt) ** 2, 0) / iv.length), rechts = E.filter(e => e.s === 1).length, anteil = rechts / E.length;
+    const knie = md(fr.map(f => Math.min(...[0, 1].map(s => angle(f.p[P.hi[s]], f.p[P.kn[s]], f.p[P.an[s]]))))), lehn = md(fr.map(f => { const S = mid(f.p[11], f.p[12]), h = mid(f.p[23], f.p[24]); return Math.abs(Math.atan2(S[0] - h[0], h[1] - S[1])) * 180 / Math.PI; }));
+    const kopf = md(fr.map(f => { const S = mid(f.p[11], f.p[12]), o = mid(f.p[7], f.p[8]); return (f.p[0][1] - o[1]) / Math.max(6 * px, S[1] - o[1]) * 100; })), hoch = md(E.map(e => e.hoch)), t = E[Math.floor(E.length / 2)].t;
+    const m = [
+      M('dhoehe', 'Höchste Handposition über der Hüfte', hoch, 'cm', -60, 14, 10, t, 1.1, null, ['Du dribbelst zu hoch', 'Der Ball ist lange in der Luft und leicht zu klauen.', 'Tiefes Dribbeln auf Kniehöhe, 3 × 30 Sekunden pro Hand.']),
+      M('dtempo', 'Dribblings pro Sekunde', 1 / takt, '', 1.6, 4, .5, t, .9, ['Zu langsam', 'Du wartest auf den Ball, statt ihn hart nach unten zu drücken.', 'So fest wie möglich dribbeln, 20 Sekunden Vollgas, 20 Sekunden Pause. 5 Runden.'], null, 1),
+      M('drhyth', 'Schwankung im Rhythmus', sd / takt * 100, '%', 0, 20, 15, t, .8, null, ['Ungleichmäßiger Rhythmus', 'Der Abstand zwischen deinen Dribblings schwankt stark.', 'Zu Musik mit festem Takt dribbeln, erst langsam, dann schneller.']),
+      M('dstand', 'Kniewinkel', knie, '°', 95, 150, 14, t, 1, ['Sehr tief in den Knien', 'So tief kannst du dich kaum schnell bewegen.', 'Etwas höher kommen, bis du jederzeit loslaufen kannst.'], ['Du stehst zu aufrecht', 'Mit fast gestreckten Beinen bist du langsam und der Ball springt höher.', 'In die Grundstellung gehen: Knie beugen, Brust leicht vor, so 30 Sekunden dribbeln.']),
+      M('dkopf', 'Kopf nach unten', kopf, '%', -60, 32, 14, t, .9, null, ['Blick auf den Ball', 'Dein Kopf ist gesenkt. So siehst du weder Mitspieler noch Gegner.', 'Beim Dribbeln laut die Finger ansagen, die dein Freund hochhält.'])
+    ];
+    const f = m.filter(x => x.s > .25).sort((x, y) => y.s - x.s);
+    return { mode: 'drib', proMin: Math.round(60 / takt), anzahl: E.length, seite: anteil > .8 ? 'fast nur rechts' : anteil < .2 ? 'fast nur links' : Math.round(anteil * 100) + ' % rechts', sicher: true, metrics: m, faults: f.map(x => x.id),
+      urteil: f.length ? ['Haltung', f[0].tip[0] + '. Fang damit an.'] : ['Sauber', 'Tief, schnell und gleichmäßig. Jetzt die schwache Hand und neue Moves.'], t0: t, tA: t, px, g: quant(fr.map(lowY), .85), x0: md(fr.map(hipX)), frames: fr };
+  }
+
   // Klein und in cm speichern: Zeit in ms ab Absprung/Abwurf, Punkte relativ zu Boden und Hüfte
   const pack = r => r.frames.filter((_, i) => i % (r.frames.length > 90 ? 2 : 1) === 0)
     .map(f => [Math.round((f.t - r.t0) * 1000), ...KEEP.flatMap(k => [Math.round((f.p[k][0] - r.x0) / r.px), Math.round((r.g - f.p[k][1]) / r.px)])]);
@@ -222,5 +245,5 @@
   const DUNKS = [
     ['Einhändig', 15], ['Beidhändig', 22], ['Rückwärts (Reverse)', 22], ['Tomahawk', 27], ['Double Clutch', 32], ['360', 35], ['Windmill', 38], ['Durch die Beine', 48]
   ];
-  root.Analyse = { dunk, wurf, findMoment, pack, unpack, DUNKS, RING, UEBER_RING, angle };
+  root.Analyse = { dunk, wurf, drib, findMoment, pack, unpack, DUNKS, RING, UEBER_RING, angle };
 })(typeof window === 'undefined' ? globalThis : window);

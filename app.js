@@ -16,73 +16,128 @@ const me = () => S.players.find(p => p.id === who) || S.players[0];
 const reachOf = p => p.reach || Math.round((p.cm || 0) * 1.33);
 const mine = m => S.tries.filter(t => t.who === me().id && t.mode === m);
 const day = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
-const TABS = ['home', 'verlauf', 'ziele', 'profil'];
-let tab = 'home';
-const show = id => { for (const k of [...TABS, 'cam', 'alt', 'busy', 'res', 'vs', 'clip']) $(k).hidden = k !== id;
-  const t = TABS.includes(id); $('tabs').hidden = $('head').hidden = !t; $('seg').hidden = id !== 'home' && id !== 'verlauf';
-  if (t) document.querySelectorAll('[data-tab]').forEach(b => b.dataset.tab === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+const TABS = ['home', 'ziele', 'plan', 'profil', 'verlauf'];
+let tab = 'home', gruppe = load('gruppe', 'Dunks');
+const show = id => { for (const k of [...TABS, 'cam', 'alt', 'busy', 'res', 'vs', 'clip', 'training']) $(k).hidden = k !== id;
+  $('tabs').hidden = !TABS.includes(id); $('blatt').hidden = true; const akt = id === 'verlauf' ? 'profil' : id; $('tabs').querySelectorAll('[data-tab]').forEach(b => b.dataset.tab === akt ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (id !== 'cam') scrollTo(0, 0); };
-
-// ---------- Startseite ----------
 const BONES = [[11, 13], [13, 15], [12, 14], [14, 16], [15, 19], [16, 20], [11, 12], [23, 24], [11, 23], [12, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32], [27, 29], [28, 30]];
-const PLAY = '<svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="17" fill="#ff6a13"/><path d="M13 10l12 7-12 7z" fill="#000"/></svg>';
+const PLAY = '<svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="17" fill="#ff6a13"/><path d="M13 10l12 7-12 7z" fill="#130600"/></svg>';
+const ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+// ---------- Trainingsplan ----------
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), wt = d => d.getDay() || 7;
+const opt = () => ({ ziel: 'dunk', tage: 3, ...load('plan.' + me().id, {}) }), fertig = () => load('fertig.' + me().id, {});
+const tagDatum = n => { const d = new Date(); d.setDate(d.getDate() - wt(d) + n); return d; };
+const wocheJetzt = () => { const o = opt(), F = S.tries.filter(t => t.who === me().id && t.faults.length).slice(-3).reverse().flatMap(t => t.faults.slice(0, 1)); return Training.woche(o.ziel, o.tage, [...new Set(F)]); };
+const TG = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+function serie() { // Trainings in Folge, ohne dass ein geplanter Tag ausfiel
+  const f = fertig(), w = wocheJetzt(); let n = 0; for (let i = 0; i < 120; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (f[iso(d)]) n++; else if (i && w[wt(d)]) break; } return n;
+}
+function wochenleiste() { const w = wocheJetzt(), f = fertig(), h = wt(new Date()); return '<div class="tage7">' + [1, 2, 3, 4, 5, 6, 7].map(n => `<div class="${n === h ? 'jetzt ' : ''}${f[iso(tagDatum(n))] ? 'fertig' : w[n] ? 'plan' : ''}">${TG[n]}<i></i></div>`).join('') + '</div>'; }
+function heuteKarte() {
+  const w = wocheJetzt(), h = wt(new Date()), e = w[h], k = $('heute'), f = fertig()[iso(new Date())]; let nx = null; for (let i = 1; i < 8 && !nx; i++) nx = w[(h + i - 1) % 7 + 1];
+  k.className = 'heute' + (!e || f ? ' ruhe' : '');
+  k.innerHTML = f ? `<small>Heute</small><b>Geschafft</b><small>Nächstes Training: ${nx.n}, ${TG[nx.tag]}</small>` : e ? `<small>Heute, etwa ${Training.dauer(e)} Minuten</small><b>${e.n}</b><small>${e.l.map(u => u.n).join(', ')}</small><br><span class="los">Training starten</span>` : `<small>Heute</small><b>Ruhetag</b><small>Nächstes Training: ${nx.n}, ${TG[nx.tag]}</small>`;
+  k.onclick = () => e && !f ? trainieren(e) : home('plan');
+}
+let offen = null;
+function planMalen() {
+  const o = opt(), w = wocheJetzt(), f = fertig(), h = wt(new Date()); offen ??= w[h] ? h : ([...w].find(x => x && x.tag > h) || [...w].find(Boolean)).tag;
+  $('planopt').innerHTML = '<h3>Dein Ziel</h3><div class="wahlreihe">' + [['dunk', 'Dunken'], ['wurf', 'Werfen'], ['drib', 'Dribbeln'], ['alles', 'Alles']].map(([k, n]) => `<button data-ziel="${k}" aria-pressed="${o.ziel === k}">${n}</button>`).join('') + '</div><h3>Tage pro Woche</h3><div class="wahlreihe" style="margin-bottom:0">' + [2, 3, 4, 5].map(n => `<button data-tage="${n}" aria-pressed="${o.tage === n}">${n}</button>`).join('') + '</div>';
+  $('tage').innerHTML = wochenleiste() + w.filter(Boolean).map(e => { const d = f[iso(tagDatum(e.tag))], auf = offen === e.tag; return `<div class="tag${e.tag === h ? ' jetzt' : ''}${d ? ' fertig' : ''}"><button data-tag="${e.tag}" aria-expanded="${auf}"><b class="wt">${TG[e.tag]}</b><span>${e.n}<small>${d ? 'Geschafft' : e.l.length + ' Übungen, etwa ' + Training.dauer(e) + ' Minuten'}</small></span></button>${auf ? '<div class="mehr">' + e.l.map(u => `<button class="ueb" ${u.clip ? `data-clip="${esc(u.clip)}"` : 'disabled'}>${u.clip ? `<img alt="" data-bild="${esc(u.clip)}"${bilder[u.clip] ? ` src="${bilder[u.clip]}"` : ''}>` : ''}<span>${u.n}<small>${u.sek ? (u.satz > 1 ? u.satz + ' × ' + u.sek + ' Sekunden' : u.sek / 60 + ' Minuten') : u.satz + ' × ' + u.wdh + ' Wiederholungen'}</small>${u.fokus ? '<em>Wegen deiner letzten Analyse</em>' : ''}</span></button>`).join('') + `<button class="haupt" data-los="${e.tag}">Training starten</button></div>` : ''}</div>`; }).join('');
+  bilderMalen();
+}
+$('planed').onclick = () => { $('planopt').hidden = !$('planopt').hidden; };
+$('planopt').onclick = e => { const b = e.target.closest('button'); if (!b) return; const o = opt(); if (b.dataset.ziel) o.ziel = b.dataset.ziel; if (b.dataset.tage) o.tage = +b.dataset.tage; save('plan.' + me().id, o); offen = null; planMalen(); };
+$('tage').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.clip) return lernen(b.dataset.clip, () => home('plan')); if (b.dataset.los) return trainieren(wocheJetzt()[+b.dataset.los]); if (b.dataset.tag) { offen = offen === +b.dataset.tag ? 0 : +b.dataset.tag; planMalen(); } };
+
+// Geführtes Training: Video, Sätze, Pausen
+let tr = null, wach = null;
+async function trainieren(e) { tr = { e, u: 0, s: 0, pause: 0, bis: 0, t0: Date.now() }; show('training'); try { wach = await navigator.wakeLock?.request('screen'); } catch { } schritt(); tbild(tr); }
+function tbild(t) { const c = $('tc'); let i = 0, alt = null; const takt = z => { if (tr !== t || $('training').hidden) return; const u = t.e.l[t.u], id = u?.clip || 'Tiefes Dribbeln', cl = Lernen.clip(id), pl = t['p' + id] ||= Lernen.plan(cl); if (alt !== null) i += Math.min(.1, (z - alt) / 1000) * 30; alt = z; if (i >= pl.length) i = 0; const [b, n, p] = pl[Math.floor(i) % pl.length]; Lernen.zeichne(c, cl, b, { hoehe: Math.min(470, innerHeight * .55), phi: id === 'wand' ? .6 : cl.drib ? -.75 : .35, fokus: cl.caps[n]?.[2], puls: p }); if (!ruhig) requestAnimationFrame(takt); }; requestAnimationFrame(takt); }
+const mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+function schritt() {
+  const t = tr, u = t.e.l[t.u]; clearInterval(t.uhr); $('tz').textContent = u ? (t.u + 1) + ' von ' + t.e.l.length : 'Fertig';
+  if (!u) { const f = fertig(); f[iso(new Date())] = t.e.art; save('fertig.' + me().id, f); wach?.release?.(); $('tu').innerHTML = `<h1>Stark!</h1><p style="margin-top:8px">${t.e.n} geschafft, ${Math.max(1, Math.round((Date.now() - t.t0) / 60000))} Minuten. Serie: ${serie()}.</p><button class="haupt" id="tend" style="margin-top:22px">Fertig</button>`; $('tend').onclick = () => { tr = null; home(); }; return; }
+  const balken = '<div class="saetze">' + Array.from({ length: u.satz }, (_, i) => `<i class="${i < t.s ? 'an' : ''}"></i>`).join('') + '</div>';
+  const uhr = (sek, ende) => { const bis = Date.now() + sek * 1000; t.uhr = setInterval(() => { if (tr !== t) return clearInterval(t.uhr); const r = Math.max(0, Math.ceil((bis - Date.now()) / 1000)); if ($('tg')) $('tg').textContent = mmss(r); if (!r) { clearInterval(t.uhr); try { navigator.vibrate?.(200); } catch { } ende(); } }, 200); };
+  const satzEnde = () => { t.s++; if (t.s >= u.satz) { t.u++; t.s = 0; t.pause = 0; } else t.pause = u.pause; schritt(); if (ton && tr) { gesagt = ''; sagen(t.pause ? 'Pause' : t.e.l[t.u]?.n || 'Geschafft'); } };
+  if (t.pause) { const p = t.pause; t.pause = 0; $('tu').innerHTML = `<h1>Pause</h1><div class="gross" id="tg">${mmss(p)}</div><p class="s">Danach: ${u.n}, Satz ${t.s + 1} von ${u.satz}</p>${balken}<button class="haupt" id="tw">Weiter</button>`; $('tw').onclick = schritt; uhr(p, schritt); return; }
+  $('tu').innerHTML = `<h1>${u.n}</h1><div class="gross" id="tg">${u.sek ? mmss(u.sek) : u.wdh + ' ×'}</div><p class="s">${u.satz > 1 ? 'Satz ' + (t.s + 1) + ' von ' + u.satz + '. ' : ''}${u.info || ''}</p>${balken}<button class="haupt" id="tw">${u.sek ? 'Starten' : 'Satz fertig'}</button><button class="neben" id="tn">Übung überspringen</button>`;
+  $('tw').onclick = () => { if (!u.sek) return satzEnde(); $('tw').textContent = 'Fertig'; $('tw').onclick = satzEnde; uhr(u.sek, satzEnde); }; $('tn').onclick = () => { t.u++; t.s = 0; schritt(); };
+}
+$('tx').onclick = () => { const b = $('tx'); if (tr && tr.e.l[tr.u] && !b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Wirklich beenden?'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Beenden'; }, 2500); return; } clearInterval(tr?.uhr); tr = null; wach?.release?.(); delete b.dataset.ok; b.textContent = 'Beenden'; home(); };
+
+// ---------- Heute ----------
 let heldAn = 0;
 function hero() {
   const p = me(), best = mine('dunk').reduce((m, t) => Math.max(m, t.jump), 0), R = reachOf(p) || 255, need = A.RING + A.UEBER_RING - R, f = need - best;
-  if (mode === 'dunk') {
-    if (!p.cm) { $('hl').textContent = 'Wie groß bist du?'; $('hs').textContent = 'Trag im Profil die Größe ein, dann rechnet die App die fehlenden Zentimeter aus.'; }
-    else if (!best) { $('hl').textContent = need > 0 ? need + ' cm Sprung' : 'Du kommst im Stand hin'; $('hs').textContent = 'So hoch musst du für einen einhändigen Dunk springen. Zeig, wo du stehst.'; }
-    else { $('hl').textContent = f > 0 ? 'Noch ' + f + ' cm' : 'Höhe reicht'; $('hs').textContent = 'Bester Sprung ' + best + ' cm. ' + (f > 0 ? 'Für den Dunk brauchst du ' + need + ' cm.' : 'Deine Hand kommt ' + (15 - f) + ' cm über den Ring.'); }
-  } else {
-    const z = mine('wurf').filter(t => t.hit != null);
-    $('hl').textContent = z.length ? z.filter(t => t.hit).length + ' von ' + z.length : p.cm ? 'Erster Wurf' : 'Wie groß bist du?';
-    $('hs').textContent = !p.cm ? 'Trag im Profil die Größe ein, dann kann die App messen.' : z.length ? 'Treffer bei deinen Aufnahmen.' : 'Ein Wurf pro Aufnahme, gefilmt von der Seite deiner Wurfhand.';
-  }
-  const o = { mode, hand: mode === 'dunk' && best ? R + best : 0, hoehe: Math.max(230, Math.min(400, innerHeight * .44)) }, my = ++heldAn, ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const takt = z => { if (my !== heldAn || $('home').hidden) return; Lernen.held($('pic'), { ...o, t: ruhig ? 0 : z / 1000 }); if (o.hand && !ruhig) requestAnimationFrame(takt); }; if (!$('home').hidden) takt(0);
-  const l = mine(mode).filter(t => t.faults.length).pop(), m = l && l.metrics.find(x => x.id === l.faults[0]); $('fokus').hidden = !m;
-  if (m) { $('fokus').innerHTML = PLAY + `<span><small>Dein Fokus, ${day(l.at)}</small>${esc(m.tip[0])}</span>`; $('fokus').onclick = () => korrigieren(l, m.id, () => home()); }
+  $('hk').textContent = p.cm ? (best ? 'Bis zum Dunk' : 'Dein Ziel: Dunk') : 'Los geht’s';
+  if (!p.cm) { $('hl').textContent = 'Wie groß bist du?'; $('hs').textContent = 'Trag im Profil die Größe ein, dann rechnet die App alles für dich aus.'; }
+  else if (!best) { $('hl').textContent = need > 0 ? need + ' cm hoch' : 'Du kommst hin'; $('hs').textContent = 'So hoch musst du für einen einhändigen Dunk springen. Tipp auf die Kamera und zeig, wo du stehst.'; }
+  else { $('hl').textContent = f > 0 ? 'Noch ' + f + ' cm' : 'Höhe reicht'; $('hs').textContent = f > 0 ? 'Bester Sprung ' + best + ' cm, nötig sind ' + need + ' cm.' : 'Bester Sprung ' + best + ' cm. Deine Hand kommt ' + (15 - f) + ' cm über den Ring.'; }
+  const hoehe = Math.max(380, Math.min(620, innerHeight * .66)), hand = best ? R + best : 0, my = ++heldAn, c = $('pic'), cl = hand ? null : Lernen.clip('Crossover'); let alt = 0, erst = true;
+  const takt = z => { if (my !== heldAn || $('home').hidden) return; if (erst || (z - alt > 30 && scrollY < hoehe && !document.hidden)) { alt = z; erst = false; const t = ruhig ? 0 : z / 1000; if (hand) Lernen.held(c, { mode: 'dunk', hand, hoehe, t, phi: .42 + Math.sin(t * .35) * .22 }); else Lernen.zeichne(c, cl, Math.floor(t * 34) % cl.fr.length, { hoehe, phi: -.7 + Math.sin(t * .3) * .3 }); } if (!ruhig) requestAnimationFrame(takt); };
+  if (!$('home').hidden) takt(performance.now());
+  const n = serie(); $('serie').innerHTML = `<svg viewBox="0 0 24 24"><path d="M13 2c1 4 6 6 6 12a7 7 0 0 1-14 0c0-3 2-5 3-7 1 2 2 3 3 3 1-2 1-5 2-8z"/></svg>${n ? n + (n === 1 ? ' Training' : ' in Folge') : 'Serie starten'}`;
+  $('woche').innerHTML = wochenleiste(); heuteKarte(); zahlen($('zahlen'));
+  const l = S.tries.filter(t => t.who === p.id && t.faults.length).pop(), m = l && l.metrics.find(x => x.id === l.faults[0]); $('fokus').hidden = !m;
+  if (m) { $('fokus').innerHTML = PLAY + `<span>${esc(m.tip[0])}<small>Dein Korrektur-Video vom ${day(l.at)}</small></span>`; $('fokus').onclick = () => korrigieren(l, m.id, () => home()); }
+}
+function zahlen(el) {
+  const j = mine('dunk').reduce((m, t) => Math.max(m, t.jump), 0), w = mine('wurf').filter(t => t.hit != null), d = mine('drib').pop();
+  el.innerHTML = `<button data-v="dunk"><b>${j || '–'}${j ? ' cm' : ''}</b><small>Bester Sprung</small></button><button data-v="wurf"><b>${w.length ? Math.round(w.filter(t => t.hit).length / w.length * 100) + ' %' : '–'}</b><small>Trefferquote</small></button><button data-v="drib"><b>${d ? d.proMin : '–'}</b><small>Dribblings pro Minute</small></button>`;
+  el.onclick = e => { const b = e.target.closest('[data-v]'); if (b) { mode = b.dataset.v; keep(); home('verlauf'); } };
 }
 addEventListener('resize', () => { if (!$('home').hidden) hero(); });
-// Vorschaubilder einmal zeichnen und merken
-const bilder = {}, NAME = { ein: 'Absprung mit einem Bein', zwei: 'Absprung mit zwei Beinen', wurf: 'Sprungwurf', langkurz: 'Lang-kurz-Schritt', cmj: 'Sprung aus dem Stand', drop: 'Drop Jump', wand: 'Wandtippen' };
-const kachel = (id, w = '', an) => `<button class="kach" data-clip="${esc(id)}"><img alt="" data-bild="${esc(id)}"${bilder[id] ? ` src="${bilder[id]}"` : ''}>${PLAY}<span>${NAME[id] || id}${w ? `<small${an ? ' class="an"' : ''}>${w}</small>` : ''}</span></button>`;
-async function bilderMalen() {
-  for (const e of document.querySelectorAll('#ziele [data-bild]')) { const id = e.dataset.bild; if (!bilder[id]) { await new Promise(r => setTimeout(r, 0)); const c = document.createElement('canvas'), k = Lernen.clip(id); c.width = 420; const t = id === 'langkurz' ? k.tT - .22 : id === 'drop' ? .5 : id === 'Tomahawk' ? k.tT + k.T * .4 : id === 'Windmill' ? k.tT + k.T * .42 : id === 'Durch die Beine' ? k.tT + k.T * .3 : id === '360' ? k.tT + k.T * .3 : id === 'Double Clutch' ? k.tT + k.T * .37 : k.fr[k.iD].t; Lernen.zeichne(c, k, Math.round(t * 60), { hoehe: 460, phi: id === 'wand' ? .6 : id === 'langkurz' ? .1 : .38 }); const d = c.width / 420, z = document.createElement('canvas'), nah = k.frei, [sx, sy, sb] = id === 'langkurz' ? [70, 175, 265] : nah ? [75, 118, 300] : id === 'wurf' ? [0, 60, 330] : [135, 50, 285]; z.width = 340; z.height = 357; z.getContext('2d').drawImage(c, sx * d, sy * d, sb * d, sb * 1.05 * d, 0, 0, 340, 357); bilder[id] = z.toDataURL('image/jpeg', .85); } e.src = bilder[id]; }
+
+// ---------- Lernen ----------
+const bilder = {}, NAME = { ein: 'Absprung ein Bein', zwei: 'Absprung zwei Beine', wurf: 'Sprungwurf', langkurz: 'Lang-kurz-Schritt', cmj: 'Sprung aus dem Stand', drop: 'Drop Jump', wand: 'Wandtippen', 'Rückwärts (Reverse)': 'Reverse', 'Durch die Beine dribbeln': 'Durch die Beine' };
+const WOFUER = { ein: 'Für Dunks aus vollem Lauf', zwei: 'Für kurzen Anlauf', wurf: 'Technik Schritt für Schritt', langkurz: 'Für den Anlauf', cmj: 'Für mehr Kraft', drop: 'Für schnellen Absprung', wand: 'Für Timing und Reichweite', 'Tiefes Dribbeln': 'Die Grundlage', Crossover: 'Gegner aussteigen lassen', 'Durch die Beine dribbeln': 'Ball schützen', 'Hinter dem Rücken': 'Wenn vorne zu ist' };
+const GRUPPEN = { Dunks: () => A.DUNKS.map(d => d[0]), Dribbeln: () => Object.keys(Lernen.DRIB), 'Springen und Werfen': () => ['ein', 'zwei', 'wurf'], Übungen: () => ['cmj', 'langkurz', 'drop', 'wand'] };
+const kachel = (id, w = '', an) => `<button class="kach" data-clip="${esc(id)}"><img alt="" data-bild="${esc(id)}"${bilder[id] ? ` src="${bilder[id]}"` : ''}><span>${NAME[id] || id}${w ? `<small${an ? ' class="an"' : ''}>${w}</small>` : ''}</span></button>`;
+let malt = null;
+function bilderMalen() { return malt ||= (async () => {
+  try { for (let q; (q = [...document.querySelectorAll('[data-bild]')].find(e => !e.src));) { const id = q.dataset.bild; if (!bilder[id]) { await wait(12); const c = document.createElement('canvas'), k = Lernen.clip(id); c.width = 420;
+    const t = k.drib ? .1 : id === 'langkurz' ? k.tT - .22 : id === 'drop' ? .5 : id === 'Tomahawk' ? k.tT + k.T * .4 : id === 'Windmill' ? k.tT + k.T * .42 : id === 'Durch die Beine' ? k.tT + k.T * .3 : id === '360' ? k.tT + k.T * .3 : id === 'Double Clutch' ? k.tT + k.T * .37 : k.fr[k.iD].t;
+    Lernen.zeichne(c, k, Math.round(t * 60), { hoehe: 560, phi: k.drib ? -.75 : id === 'wand' ? .6 : id === 'langkurz' ? .1 : .38 }); const d = c.width / 420, z = document.createElement('canvas'), [sx, sy, sb] = k.drib ? [40, 60, 345] : id === 'langkurz' ? [40, 160, 290] : k.frei ? [50, 85, 330] : id === 'wurf' ? [0, 60, 360] : [105, 62, 310]; z.width = 390; z.height = 533; z.getContext('2d').drawImage(c, sx * d, sy * d, sb * d, sb * 1.366 * d, 0, 0, 390, 533); bilder[id] = z.toDataURL('image/jpeg', .84); } document.querySelectorAll('[data-bild]').forEach(e => { if (e.dataset.bild === id) e.src = bilder[id]; }); } } finally { malt = null; }
+})(); }
+function lernSeite() {
+  const p = me(), best = mine('dunk').reduce((m, t) => Math.max(m, t.jump), 0), over = reachOf(p) + best - A.RING; if (!GRUPPEN[gruppe]) gruppe = 'Dunks';
+  $('chips').innerHTML = Object.keys(GRUPPEN).map(g => `<button data-g="${g}" aria-pressed="${g === gruppe}">${g}</button>`).join('');
+  $('zt').textContent = gruppe !== 'Dunks' ? '' : !p.cm ? 'Trag im Profil deine Größe ein, dann siehst du, welche Dunks drin sind.' : best ? 'Gerechnet mit deinem besten Sprung von ' + best + ' cm. Faustwerte.' : 'So hoch musst du für jeden Dunk springen. Faustwerte.'; $('zt').hidden = gruppe !== 'Dunks';
+  $('kacheln').innerHTML = GRUPPEN[gruppe]().map(id => { const d = gruppe === 'Dunks' && p.cm && A.DUNKS.find(x => x[0] === id); if (!d) return kachel(id, WOFUER[id]); const f = d[1] - over; return kachel(id, best ? f <= 0 ? 'Höhe reicht' : 'noch ' + f + ' cm' : A.RING + d[1] - reachOf(p) + ' cm Sprung', best && f <= 0); }).join(''); bilderMalen();
 }
-function streuung() {
-  const w = mine('wurf').slice(-10); if (w.length < 3) return '<h2>Gleichmäßigkeit</h2><p>Ab drei Würfen siehst du hier, was bei dir von Wurf zu Wurf am meisten schwankt.</p>';
-  const ids = ['beuge', 'knie', 'streck', 'arm', 'lehne'], rows = ids.map(id => {
-    const v = w.map(t => t.metrics.find(m => m.id === id)).filter(Boolean), a = v.reduce((s, m) => s + m.v, 0) / v.length;
-    return { n: v[0].name, sd: Math.sqrt(v.reduce((s, m) => s + (m.v - a) ** 2, 0) / v.length) };
-  }).sort((a, b) => b.sd - a.sd);
-  return `<h2>Schwankung der letzten ${w.length} Würfe</h2>` + '<div class="list">' + rows.map(r => `<div class="d"><span>${r.n}</span><b>± ${de(r.sd)}°</b></div>`).join('') + '</div>';
+$('chips').onclick = e => { const b = e.target.closest('[data-g]'); if (b) { gruppe = b.dataset.g; save('gruppe', gruppe); lernSeite(); } };
+
+// ---------- Verlauf ----------
+function schwankung() {
+  const w = mine('wurf').slice(-10); if (w.length < 3) return '<p class="s">Ab drei Würfen siehst du hier, was bei dir von Wurf zu Wurf am meisten schwankt.</p>';
+  const rows = ['beuge', 'knie', 'streck', 'arm', 'lehne'].map(id => { const v = w.map(t => t.metrics.find(m => m.id === id)).filter(Boolean), a = v.reduce((s, m) => s + m.v, 0) / v.length; return { n: v[0].name, sd: Math.sqrt(v.reduce((s, m) => s + (m.v - a) ** 2, 0) / v.length) }; }).sort((a, b) => b.sd - a.sd);
+  return `<h2>Schwankung</h2><div class="karte liste">` + rows.map(r => `<div class="d"><span>${r.n}</span><b>± ${de(r.sd)}°</b></div>`).join('') + '</div>';
+}
+function verlaufMalen() {
+  const T = mine(mode), feld = mode === 'dunk' ? 'jump' : 'proMin'; $('seg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+  if (mode === 'wurf') $('trend').innerHTML = schwankung(); else if (T.length > 1) { const v = T.slice(-10), mx = Math.max(...v.map(t => t[feld])); $('trend').innerHTML = `<div class="karte"><h3>${mode === 'dunk' ? 'Sprunghöhe in cm' : 'Dribblings pro Minute'}</h3><div style="display:flex;align-items:end;gap:7px;height:170px;margin-top:10px">` + v.map((t, i) => `<div style="flex:1;max-width:60px;text-align:center"><b class="num" style="font-size:20px">${t[feld]}</b><div style="height:${Math.round(t[feld] / mx * 120)}px;background:${i === v.length - 1 ? 'var(--o)' : '#50505e'};border-radius:7px 7px 3px 3px;margin-top:5px"></div></div>`).join('') + '</div></div>'; } else $('trend').innerHTML = '';
+  $('list').innerHTML = T.length ? [...T].reverse().slice(0, 20).map(t => `<button class="it" data-id="${esc(t.id)}"><b class="num">${t.mode === 'dunk' ? t.jump + ' cm' : t.mode === 'drib' ? t.proMin : t.hit == null ? 'Wurf' : t.hit ? 'Drin' : 'Vorbei'}</b><span>${esc(t.kurz)}<small>${day(t.at)}</small></span></button>`).join('') : '<p style="padding:16px 0">Noch keine Aufnahme. Tipp unten auf die Kamera.</p>';
+  $('cmp').hidden = S.tries.filter(t => t.mode === mode).length < 2 || mode === 'drib'; $('cpm').textContent = '';
 }
 function home(to) {
-  tab = TABS.includes(to) ? to : 'home'; show(tab); $('ttl').textContent = { home: 'Basketball Trainer', verlauf: 'Verlauf', ziele: 'Lernen', profil: 'Profil' }[tab]; $('mD').setAttribute('aria-pressed', mode === 'dunk'); $('mW').setAttribute('aria-pressed', mode === 'wurf');
-  $('who').innerHTML = S.players.map(p => `<option value="${esc(p.id)}"${p.id === who ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-  hero(); const p = me(), T = mine(mode);
-  $('go').textContent = mode === 'dunk' ? 'Dunk aufnehmen' : 'Wurf aufnehmen';
-  $('how').textContent = mode === 'dunk' ? 'Handy hochkant und still auf Hüfthöhe, etwa 5 bis 7 Meter seitlich vom Absprung. Anlauf, Sprung und Landung müssen ins Bild. Im Garten geht es auch ohne Korb.' : 'Handy still auf Brusthöhe, etwa 3 bis 4 Meter neben dem Werfer.';
-  const best = mine('dunk').reduce((m, t) => Math.max(m, t.jump), 0), over = reachOf(p) + best - A.RING;
-  $('zt').textContent = !p.cm ? 'Trag im Profil zuerst die Größe ein.' : best ? 'Ausgehend von deinem besten Sprung mit ' + best + ' cm.' : 'So hoch musst du für jeden Dunk springen.';
-  $('dunks').innerHTML = p.cm ? A.DUNKS.map(([n, c]) => { const f = c - over; return kachel(n, best ? f <= 0 ? 'Höhe reicht' : 'noch ' + f + ' cm' : A.RING + c - reachOf(p) + ' cm Sprung', best && f <= 0); }).join('') : A.DUNKS.map(([n]) => kachel(n)).join('');
-  $('basis').innerHTML = ['ein', 'zwei', 'wurf'].map(i => kachel(i)).join('');
-  $('uebung').innerHTML = [['langkurz', 'für den Anlauf'], ['cmj', 'für mehr Kraft'], ['drop', 'für schnellen Absprung'], ['wand', 'für Timing und Reichweite']].map(([i, w]) => kachel(i, w)).join('');
-  if (tab === 'ziele') bilderMalen();
-  $('trend').hidden = mode === 'dunk' ? T.length < 2 : false;
-  if (mode === 'wurf') $('trend').innerHTML = streuung();
-  else if (T.length > 1) { const v = T.slice(-12), mx = Math.max(...v.map(t => t.jump)); $('trend').innerHTML = '<h2>Sprunghöhe in cm</h2><div class="card" style="display:flex;align-items:end;gap:6px;height:165px">' + v.map(t => `<div style="flex:1;max-width:60px;text-align:center"><b>${t.jump}</b><div style="height:${Math.round(t.jump / mx * 95)}px;background:var(--court);border-radius:5px 5px 0 0"></div></div>`).join('') + '</div>'; }
-  $('list').innerHTML = T.length ? [...T].reverse().slice(0, 15).map(t => `<button class="it" data-id="${esc(t.id)}"><b class="num">${t.mode === 'dunk' ? t.jump + ' cm' : t.hit == null ? 'Wurf' : t.hit ? 'Drin' : 'Vorbei'}</b><span>${esc(t.kurz)}<small>${day(t.at)}</small></span></button>`).join('') : '<p style="padding:16px 0">Noch keine Aufnahme in diesem Modus.</p>';
-  $('cmp').hidden = S.tries.filter(t => t.mode === mode).length < 2;
-  $('pn').value = p.name; $('pc').value = p.cm || ''; $('pr').value = p.reach || '';
+  tab = TABS.includes(to) ? to : 'home'; show(tab); const p = me();
+  document.querySelectorAll('.wer').forEach(w => { w.innerHTML = S.players.map(q => `<option value="${esc(q.id)}"${q.id === who ? ' selected' : ''}>${esc(q.name)}</option>`).join(''); });
+  if (tab === 'home') hero(); if (tab === 'ziele') lernSeite(); if (tab === 'plan') planMalen(); if (tab === 'verlauf') verlaufMalen();
+  if (tab === 'profil') { zahlen($('pzahlen')); $('pn').value = p.name; $('pc').value = p.cm || ''; $('pr').value = p.reach || ''; }
 }
-$('mD').onclick = () => { mode = 'dunk'; keep(); home(tab); }; $('mW').onclick = () => { mode = 'wurf'; keep(); home(tab); };
-$('who').onchange = e => { who = e.target.value; keep(); home(tab); };
+document.querySelectorAll('.wer').forEach(w => { w.onchange = e => { who = e.target.value; offen = null; keep(); home(tab); }; });
+$('seg').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; keep(); verlaufMalen(); } };
+$('zuverlauf').onclick = () => home('verlauf'); $('vzur').onclick = () => home('profil');
 $('list').onclick = e => { const b = e.target.closest('[data-id]'); if (b) result(S.tries.find(t => t.id === b.dataset.id)); };
-const saveP = () => { if (!$('pf').reportValidity()) return false; const p = me(); Object.assign(p, { name: $('pn').value.trim() || p.name, cm: +$('pc').value, reach: +$('pr').value || null }); keep(); return true; };
-document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => home(b.dataset.tab)); $('pf').onsubmit = e => { e.preventDefault(); if (saveP()) home(); };
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => home(b.dataset.tab));
+$('pf').onsubmit = e => { e.preventDefault(); if (!$('pf').reportValidity()) return; Object.assign(me(), { name: $('pn').value.trim() || me().name, cm: +$('pc').value, reach: +$('pr').value || null }); keep(); home(); };
 $('pa').onclick = () => { const p = { id: 'p' + Date.now(), name: 'Spieler ' + (S.players.length + 1), cm: null, reach: null }; S.players.push(p); who = p.id; keep(); home('profil'); $('pn').select(); };
+$('go').onclick = () => { $('blatt').hidden = false; }; $('bzu').onclick = () => { $('blatt').hidden = true; };
+$('blatt').addEventListener('click', e => { const b = e.target.closest('[data-auf]'); if (b) { mode = b.dataset.auf; keep(); aufnehmen(); } });
 
 // ---------- KI ----------
 let pose = null, last = null, kiReady = null;
@@ -109,7 +164,7 @@ function bones(c, p, w, ok = '#ff6a13') {
 let stream = null, mr = null, run = 0, stopT;
 const stopCam = () => { run++; clearTimeout(stopT); if (mr && mr.state !== 'inactive') { mr.onstop = null; mr.stop(); } mr = null; stream?.getTracks().forEach(t => t.stop()); stream = null; $('live').srcObject = null; $('cnt').textContent = ''; $('rec').className = ''; };
 function altCam(t) { stopCam(); $('altp').textContent = t; show('alt'); }
-$('go').onclick = async () => {
+async function aufnehmen() {
   if (!me().cm) { home('profil'); $('pc').focus(); return; }
   ki().catch(() => { });
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return altCam('Dieser Browser gibt die Kamera nicht direkt frei. Mit der normalen Handykamera geht es genauso.');
@@ -122,7 +177,7 @@ $('go').onclick = async () => {
     if (my !== run) return;
     altCam(e.name === 'NotFoundError' ? 'Ich finde keine Kamera an diesem Gerät.' : 'Die direkte Kamera ist hier nicht freigegeben. Erlaube sie in den Einstellungen des Handys, oder nimm die normale Handykamera.');
   }
-};
+}
 const small = document.createElement('canvas');
 function grab(v, max) { const k = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight)); small.width = Math.round(v.videoWidth * k); small.height = Math.round(v.videoHeight * k); small.getContext('2d').drawImage(v, 0, 0, small.width, small.height); return small; }
 async function preview(my) {
@@ -152,9 +207,9 @@ $('rec').onclick = async () => {
   try { mr = new MediaRecorder(stream, { mimeType: type || undefined, videoBitsPerSecond: 8e6, videoKeyFrameIntervalDuration: 200 }); } catch { mr = new MediaRecorder(stream); }
   const mt = mr.mimeType || type; mr.ondataavailable = e => e.data.size && parts.push(e.data);
   mr.onstop = () => { stopCam(); analyse(new Blob(parts, { type: mt })); };
-  mr.start(); $('top').classList.remove('ok'); $('cam').classList.remove('ok'); $('rec').className = 'on'; $('rec').ariaLabel = 'Aufnahme stoppen'; $('hint').textContent = 'Aufnahme läuft, stoppt nach 8 Sekunden'; stopT = setTimeout(() => mr?.state === 'recording' && mr.stop(), 8000);
+  mr.start(); $('top').classList.remove('ok'); $('cam').classList.remove('ok'); $('rec').className = 'on'; $('rec').ariaLabel = 'Aufnahme stoppen'; $('hint').textContent = 'Aufnahme läuft, stoppt nach ' + (mode === 'drib' ? 10 : 8) + ' Sekunden'; stopT = setTimeout(() => mr?.state === 'recording' && mr.stop(), mode === 'drib' ? 10000 : 8000);
 };
-$('retry').onclick = () => $('go').click(); $('altx').onclick = home;
+$('retry').onclick = aufnehmen; $('altx').onclick = home;
 $('nat').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) analyse(f); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && !$('cam').hidden) { stopCam(); home(); } });
 
@@ -190,17 +245,18 @@ async function analyse(blob) {
     const D = isFinite(wv.duration) ? wv.duration : wv.currentTime || 8; if (D < .8) throw Object.assign(new Error('Die Aufnahme ist zu kurz.'), { nutzer: true });
     await ki(); if (my !== job) return;
     const prog = (a, b) => q => { bar.style.width = a + (b - a) * Math.min(1, q) + '%'; };
+    const zuWenig = q => { if ((q.weg || 0) > q.length * .4) throw Object.assign(new Error('Deine Beine sind nicht durchgehend im Bild. Geh weiter weg, sodass Kopf bis Füße immer zu sehen sind.'), { nutzer: true }); };
+    let fr; if (md === 'drib') { $('bs').textContent = 'Zähle deine Dribblings …'; fr = await scan(.2, D - .02, 1 / 20, prog(4, 98), my); zuWenig(fr); } else {
     $('bs').textContent = 'Suche den richtigen Moment …';
     const grob = await scan(0, D - .02, Math.max(.1, D / 100), prog(4, 38), my);
-    const zuWenig = q => { if ((q.weg || 0) > q.length * .4) throw Object.assign(new Error('Deine Beine sind nicht durchgehend im Bild. Geh weiter weg, sodass Kopf bis Füße immer zu sehen sind.'), { nutzer: true }); };
     zuWenig(grob); const t = A.findMoment(grob, md);
     $('bs').textContent = md === 'dunk' ? 'Messe Anlauf, Absprung und Flug …' : 'Messe Arm, Beine und Abwurf …';
-    const fr = await scan(Math.max(0, t - (md === 'dunk' ? 1.6 : 1.3)), Math.min(D - .01, t + 1), 1 / 60, prog(38, 98), my);
-    zuWenig(fr);
+    fr = await scan(Math.max(0, t - (md === 'dunk' ? 1.6 : 1.3)), Math.min(D - .01, t + 1), 1 / 60, prog(38, 98), my);
+    zuWenig(fr); }
     if (fr.length < 20) throw Object.assign(new Error('Du warst nicht durchgehend zu erkennen. Achte auf gutes Licht und den ganzen Körper im Bild.'), { nutzer: true });
     const r = A[md](fr, p), top = r.metrics.find(x => x.id === r.faults[0]);
     const e = { id: 't' + Date.now(), at: Date.now(), who: p.id, mode: md, metrics: r.metrics, faults: r.faults, urteil: r.urteil, sicher: r.sicher, kurz: top ? top.tip[0] : 'Technik sauber', seq: A.pack(r), t0abs: r.t0, hit: null };
-    if (md === 'dunk') Object.assign(e, { jump: r.jump, reach: r.reach, pot: r.pot, miss: r.miss, hand: r.hand, art: r.art }); else Object.assign(e, { abwurf: r.abwurf, hand: r.hand });
+    if (md === 'dunk') Object.assign(e, { jump: r.jump, reach: r.reach, pot: r.pot, miss: r.miss, hand: r.hand, art: r.art }); else if (md === 'drib') Object.assign(e, { proMin: r.proMin, anzahl: r.anzahl, seite: r.seite }); else Object.assign(e, { abwurf: r.abwurf, hand: r.hand });
     S.tries.push(e); keep(); result(e, { frames: r.frames, t0: r.t0, w: small.width, h: small.height });
   } catch (e) {
     if (my !== job || e.message === 'abbruch') return;
@@ -215,24 +271,24 @@ let cur = null, vid = null, play = 0;
 const wert = m => de(m.v, m.digits) + (m.unit === '°' || m.unit === '×' ? '' : ' ') + m.unit;
 const ziel = m => m.hi >= 5000 ? 'ab ' + m.lo + ' ' + m.unit : m.unit === '°' && m.hi === 180 ? 'ab ' + m.lo + '°' : de(m.lo, m.digits) + ' bis ' + de(m.hi, m.digits) + (m.unit === '°' ? '°' : ' ' + m.unit);
 function balken(m) { const hi = m.hi >= 5000 ? m.lo * 3 : m.hi, a = Math.min(m.v, m.lo) - m.tol, b = Math.max(Math.min(m.v, hi * 3 + 9), hi) + m.tol, q = v => Math.max(0, Math.min(100, (v - a) / (b - a) * 100)); return `<div class="tr"><i style="left:${q(m.lo)}%;width:${q(hi) - q(m.lo)}%"></i><u style="left:${q(m.v)}%"></u></div>`; }
-const fault = (m, zu) => `<div class="fault${zu === 1 ? '' : ' card'}">${zu === 1 ? '' : `<small>Daran zuerst arbeiten</small><h3>${esc(m.tip[0])}</h3>`}<p>${esc(m.tip[1])}</p><b>Übung</b><p style="margin-top:2px">${esc(m.tip[2])}</p><button class="main w" data-fix="${esc(m.id)}">Korrektur-Video ansehen</button><button class="w" data-t="${m.t}" data-n="${esc(m.id)}">In deiner Aufnahme zeigen</button></div>`;
+const fault = (m, zu) => `<div class="fault${zu === 1 ? '' : ' karte'}">${zu === 1 ? '' : `<small>Daran zuerst arbeiten</small><h3>${esc(m.tip[0])}</h3>`}<p>${esc(m.tip[1])}</p><b>Übung</b><p style="margin-top:2px">${esc(m.tip[2])}</p><button class="haupt" data-fix="${esc(m.id)}">Korrektur-Video ansehen</button><button data-t="${m.t}" data-n="${esc(m.id)}">In deiner Aufnahme zeigen</button></div>`;
 function result(e, v = null) {
   cur = e; vid = v; play++; show('res'); $('rp').textContent = 'Abspielen';
   const nm = S.players.find(p => p.id === e.who)?.name || '';
-  $('rh').innerHTML = (e.mode === 'dunk' ? `<div class="num big">${e.jump} cm</div><div class="pill">${e.miss > 0 ? 'Noch ' + e.miss + ' cm bis zum Dunk' : 'Hand ' + (e.pot - A.RING) + ' cm über dem Ring'}</div><p>Sprunghöhe ${esc(e.art)}</p>` : `<h1 class="num" style="font-size:42px">${esc(e.kurz)}</h1><p>Abwurfhöhe etwa ${de(e.abwurf / 100, 2)} m, Wurfhand ${esc(e.hand)}</p>`) + `<p class="s">${esc(nm)}, ${day(e.at)}</p>`;
+  $('rh').innerHTML = (e.mode === 'dunk' ? `<div class="num big">${e.jump} cm</div><div class="pill">${e.miss > 0 ? 'Noch ' + e.miss + ' cm bis zum Dunk' : 'Hand ' + (e.pot - A.RING) + ' cm über dem Ring'}</div><p>Sprunghöhe ${esc(e.art)}</p>` : e.mode === 'drib' ? `<div class="num big">${e.proMin}</div><div class="pill">Dribblings pro Minute</div><p>${e.anzahl} erkannt, ${esc(e.seite)}</p>` : `<h1 class="num" style="font-size:42px">${esc(e.kurz)}</h1><p>Abwurfhöhe etwa ${de(e.abwurf / 100, 2)} m, Wurfhand ${esc(e.hand)}</p>`) + `<p class="s">${esc(nm)}, ${day(e.at)}</p>`;
   const F = e.faults.map(id => e.metrics.find(m => m.id === id));
-  $('rb').innerHTML = (e.mode === 'wurf' ? '<h2>Ging er rein?</h2><div class="row" style="margin-bottom:22px"><button class="g" data-hit="1">Drin</button><button class="g" data-hit="0">Daneben</button></div>' : `<h2>Woran es liegt: ${esc(e.urteil[0])}</h2><p style="margin-bottom:16px">${esc(e.urteil[1])}</p>`)
+  $('rb').innerHTML = (e.mode === 'wurf' ? '<h2>Ging er rein?</h2><div class="zwei"><button data-hit="1">Drin</button><button data-hit="0">Daneben</button></div>' : `<h2>Woran es liegt: ${esc(e.urteil[0])}</h2><p style="margin-bottom:16px">${esc(e.urteil[1])}</p>`)
     + (e.sicher ? '' : '<p><b>Messung unsicher.</b> Beide Rechenwege liegen weit auseinander, oder die Landung fehlt im Bild. Nimm den Sprung nochmal auf.</p>')
-    + F.slice(0, 1).map(m => fault(m, 0)).join('') + F.slice(1, 3).map(m => `<details class="card"><summary>${esc(m.tip[0])}</summary>${fault(m, 1)}</details>`).join('')
-    + (F.length ? '' : '<div class="card"><h3>Kein grober Fehler gefunden</h3><p>Alle gemessenen Werte liegen im Zielbereich.</p></div>')
-    + '<details class="card"><summary>Alle Werte</summary>' + e.metrics.map(m => `<div class="m"><div><span>${esc(m.name)}</span><span class="v${e.faults.includes(m.id) ? ' x' : ''}">${wert(m)}</span></div>${balken(m)}<small>Ziel: ${ziel(m)}</small></div>`).join('') + '<p class="s">Die KI schätzt Gelenke aus dem Bild. Einige cm und Grad Abweichung sind normal, die Zielbereiche sind Faustwerte.</p></details>'
-    + '<button class="main w" data-do="neu" style="margin-top:8px">Nächster Versuch</button><div class="row" style="margin-top:10px"><button class="g" data-do="vs">Vergleichen</button><button class="g" data-do="del">Löschen</button></div>';
+    + F.slice(0, 1).map(m => fault(m, 0)).join('') + F.slice(1, 3).map(m => `<details class="karte"><summary>${esc(m.tip[0])}</summary>${fault(m, 1)}</details>`).join('')
+    + (F.length ? '' : '<div class="karte"><h3>Kein grober Fehler gefunden</h3><p>Alle gemessenen Werte liegen im Zielbereich.</p></div>')
+    + '<details class="karte"><summary>Alle Werte</summary>' + e.metrics.map(m => `<div class="m"><div><span>${esc(m.name)}</span><span class="v${e.faults.includes(m.id) ? ' x' : ''}">${wert(m)}</span></div>${balken(m)}<small>Ziel: ${ziel(m)}</small></div>`).join('') + '<p class="s">Die KI schätzt Gelenke aus dem Bild. Einige cm und Grad Abweichung sind normal, die Zielbereiche sind Faustwerte.</p></details>'
+    + '<button class="haupt" data-do="neu" style="margin-top:18px">Nächster Versuch</button><div class="zwei" style="margin-top:10px"><button data-do="vs">Vergleichen</button><button data-do="del">Löschen</button></div>';
   hits(); const n = v ? v.frames.length : e.seq.length; $('rs').max = n - 1; const zero = v ? v.frames.findIndex(f => f.t >= v.t0) : e.seq.findIndex(f => f[0] >= 0); $('rs').value = zero; draw(+$('rs').value);
 }
-const hits = () => document.querySelectorAll('[data-hit]').forEach(b => b.classList.toggle('main', cur.hit != null && +b.dataset.hit === +cur.hit));
+const hits = () => document.querySelectorAll('[data-hit]').forEach(b => b.classList.toggle('haupt', cur.hit != null && +b.dataset.hit === +cur.hit));
 let drawing = false, next = null;
 async function draw(i) {
-  if (!vid) { Lernen.buehne($('rc'), [cur], cur.seq[i][0] / 1000, cur.mode === 'wurf'); return; }
+  if (!vid) { Lernen.buehne($('rc'), [cur], cur.seq[i][0] / 1000, cur.mode !== 'dunk'); return; }
   next = i; if (drawing) return; drawing = true;
   while (next !== null) { const k = next; next = null; const f = vid?.frames[k]; if (!f) break; try { await seek(f.t + .001); } catch { break; } if (!vid) break; const c = $('rc'); c.width = vid.w; c.height = vid.h; const x = c.getContext('2d'); x.drawImage(wv, 0, 0, vid.w, vid.h); bones(x, f.p, 4); }
   drawing = false;
@@ -251,7 +307,7 @@ $('rb').onclick = e => {
   if (b.dataset.hit) { cur.hit = b.dataset.hit === '1'; keep(); hits(); }
   const d = b.dataset.do; if (!d) return; play++;
   if (d === 'del') { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Wirklich löschen?'; return; } const id = cur.id; S.tries = S.tries.filter(t => t.id !== id); keep(); }
-  vid = null; if (d === 'vs') { mode = cur.mode; return versus(cur.id); } home(); if (d === 'neu') $('go').click();
+  vid = null; if (d === 'vs') { mode = cur.mode; keep(); return mode === 'drib' ? home('verlauf') : versus(cur.id); } home(); if (d === 'neu') aufnehmen();
 };
 
 // ---------- Vergleich ----------
@@ -269,6 +325,7 @@ $('vsl').oninput = () => { play++; $('vp').textContent = 'Abspielen'; paint(); }
 $('vp').onclick = async () => { if ($('vp').textContent === 'Pause') { play++; $('vp').textContent = 'Abspielen'; return; } const my = ++play, s = $('vsl'); $('vp').textContent = 'Pause'; if (+s.value >= 690) s.value = -900; while (my === play && +s.value < 690) { s.value = +s.value + 16; paint(); await wait(48); } if (my === play) $('vp').textContent = 'Abspielen'; };
 $('vx').onclick = () => { play++; home('verlauf'); }; $('rx').onclick = () => { play++; vid = null; home(); };
 // ---------- Lernvideos und Korrektur-Video ----------
+const filmH = () => Math.max(400, Math.min(600, innerHeight * .62));
 let film = null, laeuft = false, tempo = 1, zurueck = null, phi = .35, ton = load('ton', false), gesagt = '', redet = false;
 const TIPPS = { ein: ['Der vorletzte Schritt ist der wichtigste: lang und tief, danach kurz und schnell.', 'Gut für Dunks aus vollem Lauf.'], zwei: ['Die Arme müssen hinten sein, wenn du tief gehst.', 'Gut aus kurzem Anlauf und für beidhändige Dunks.'], wurf: ['Jeder Wurf soll gleich aussehen. Fang nah am Korb an.'],
   langkurz: ['3 × 6 Wiederholungen, dazwischen gut erholen.', 'Sprich „laaang, kurz“ laut mit. Geht auch im Garten.'], cmj: ['4 × 5 Wiederholungen, jede mit voller Kraft.', 'Zwischen den Sätzen 2 Minuten Pause. Bei Müdigkeit aufhören, müde Sprünge bringen nichts.'], drop: ['4 × 5 Wiederholungen von einer niedrigen, festen Stufe.', 'Höchstens zweimal pro Woche und nur aufgewärmt. Bei Knie- oder Sehnenschmerzen weglassen.'], wand: ['3 × 6 Sprünge pro Arm. Marke mit Kreppband kleben.', 'Seitlich zur Wand springen, damit du nicht dagegen läufst.'] };
@@ -286,27 +343,27 @@ function spielen(an) {
 }
 function starten(titel, f, unten, weg) { film = { i: 0, ...f }; zurueck = weg; show('clip'); $('kcap').textContent = ''; $('kt').textContent = titel; $('kb').innerHTML = unten; $('ks').max = f.n - 1; $('kd').style.opacity = f.dreh ? 1 : 0; if (f.dreh) setTimeout(() => { $('kd').style.opacity = 0; }, 3500); bild(); spielen(!matchMedia('(prefers-reduced-motion:reduce)').matches); }
 function lernen(id, weg) {
-  const c = Lernen.clip(id), pl = Lernen.plan(c), d = A.DUNKS.find(x => x[0] === id), t = c.tipps || TIPPS[id], y = scrollY; phi = id === 'wand' ? .6 : id === 'langkurz' ? .12 : .35;
+  const c = Lernen.clip(id), pl = Lernen.plan(c), d = A.DUNKS.find(x => x[0] === id), t = c.tipps || TIPPS[id], y = scrollY; phi = c.drib ? -.75 : id === 'wand' ? .6 : id === 'langkurz' ? .12 : .35;
   const best = mine('dunk').reduce((m, x) => Math.max(m, x.jump), 0), p = me(), fehlt = d && p.cm ? A.RING + d[1] - reachOf(p) - best : null;
-  starten(NAME[id] || id, { n: pl.length, dreh: 1, hinweis: i => pl[i][1], malen: i => { const [b, n, u] = pl[i]; Lernen.zeichne($('kc'), c, b, { phi, fokus: c.caps[n][2], puls: u }); return c.caps[n][1]; } },
-    (d && fehlt != null ? `<div class="card"><h3>${best ? fehlt <= 0 ? 'Deine Höhe reicht dafür' : 'Dir fehlen noch ' + fehlt + ' cm' : 'Dafür brauchst du ' + fehlt + ' cm Sprunghöhe'}</h3><p class="s">Deine Hand muss dafür etwa ${d[1]} cm über den Ring kommen.</p></div>` : '') +
-    '<h2 style="margin-top:8px">Schritt für Schritt</h2><div class="list">' + c.caps.map(([, s], k) => `<button class="it" data-spr="${pl.findIndex(q => q[1] === k)}"><span>${s}</span></button>`).join('') + '</div><h2>Tipps</h2>' + t.map(s => `<p>${s}</p>`).join(''), weg || (() => { home('ziele'); scrollTo(0, y); }));
+  starten(NAME[id] || id, { n: pl.length, dreh: 1, frei: c.frei, hinweis: i => pl[i][1], malen: i => { const [b, n, u] = pl[i]; Lernen.zeichne($('kc'), c, b, { phi, fokus: c.caps[n][2], puls: u, hoehe: filmH() }); return c.caps[n][1]; } },
+    (d && fehlt != null ? `<div class="karte"><h3>${best ? fehlt <= 0 ? 'Deine Höhe reicht dafür' : 'Dir fehlen noch ' + fehlt + ' cm' : 'Dafür brauchst du ' + fehlt + ' cm Sprunghöhe'}</h3><p class="s">Deine Hand muss dafür etwa ${d[1]} cm über den Ring kommen.</p></div>` : '') +
+    '<h2>Schritt für Schritt</h2><div class="karte liste">' + c.caps.map(([, s], k) => `<button class="it" data-spr="${pl.findIndex(q => q[1] === k)}"><span>${s}</span></button>`).join('') + '</div><h2>Tipps</h2>' + t.map(s => `<p>${s}</p>`).join(''), weg || (() => { home('ziele'); scrollTo(0, y); }));
 }
 function korrigieren(e, id, weg) {
-  const m = e.metrics.find(x => x.id === id), K = Lernen.korrektur(e, m), v = vid, y = scrollY, ub = e.mode === 'wurf' ? 'wurf' : Lernen.UEBUNG[id], zur = weg || (() => { result(e, v); scrollTo(0, y); });
+  const m = e.metrics.find(x => x.id === id), K = Lernen.korrektur(e, m), v = vid, y = scrollY, ub = e.mode === 'wurf' ? 'wurf' : e.mode === 'drib' ? (id === 'dkopf' ? 'Crossover' : 'Tiefes Dribbeln') : Lernen.UEBUNG[id], zur = weg || (() => { result(e, v); scrollTo(0, y); });
   const an = i => (i < 135 ? (i < 60 ? 0 : 1) : i < 270 ? (i < 195 ? 2 : 3) : 4);
   starten('Dein Korrektur-Video', { n: 450, schleife: 270, hinweis: an, malen: i => Lernen.zeichneKorrektur($('kc'), K, i / 30, wert(m), ziel(m)) },
-    `<div class="card"><h3>${esc(m.tip[0])}</h3><p>${esc(m.tip[1])}</p><p>Du: <b>${wert(m)}</b>, Ziel: <b>${ziel(m)}</b></p></div><div class="card fault"><b style="margin:0">Übung</b><p>${esc(m.tip[2])}</p><button class="w" id="kueb">Übung als Video</button></div><p class="s">Weiß bist du aus deiner Aufnahme, Orange ist die Musterbewegung.</p><button class="main w" id="knew" style="margin-top:12px">Nochmal aufnehmen</button>`, zur);
-  $('kueb').onclick = () => lernen(ub, () => korrigieren(e, id, zur)); $('knew').onclick = () => { film = null; stumm(); vid = null; mode = e.mode; home(); $('go').click(); };
+    `<div class="karte"><h3>${esc(m.tip[0])}</h3><p>${esc(m.tip[1])}</p><p>Du: <b>${wert(m)}</b>, Ziel: <b>${ziel(m)}</b></p></div><div class="karte fault"><b style="margin:0">Übung</b><p>${esc(m.tip[2])}</p><button id="kueb">Übung als Video</button></div><p class="s">Weiß bist du aus deiner Aufnahme, Orange ist die Musterbewegung.</p><button class="haupt" id="knew" style="margin-top:12px">Nochmal aufnehmen</button>`, zur);
+  $('kueb').onclick = () => lernen(ub, () => korrigieren(e, id, zur)); $('knew').onclick = () => { film = null; stumm(); vid = null; mode = e.mode; aufnehmen(); };
 }
 // Wischen dreht die Kamera um den Spieler
 let zug = null; const kc = $('kc');
 kc.addEventListener('pointerdown', e => { if (film?.dreh) { zug = { x: e.clientX, p: phi }; try { kc.setPointerCapture(e.pointerId); } catch { } $('kd').style.opacity = 0; } });
-kc.addEventListener('pointermove', e => { if (zug && film) { phi = Math.max(-.25, Math.min(1.45, zug.p + (e.clientX - zug.x) / 170)); if (!laeuft) bild(); } });
+kc.addEventListener('pointermove', e => { if (zug && film) { phi = Math.max(film.frei ? -1.5 : -.25, Math.min(1.45, zug.p + (e.clientX - zug.x) / 170)); if (!laeuft) bild(); } });
 for (const n of ['pointerup', 'pointercancel']) kc.addEventListener(n, () => { zug = null; });
-const tonZeigen = () => { $('kton').setAttribute('aria-pressed', ton); $('kton').style.color = ton ? '#ff6a13' : '#8f8f99'; $('kwelle').style.opacity = ton ? 1 : 0; }; tonZeigen(); $('kton').hidden = !('speechSynthesis' in window);
+const tonZeigen = () => { $('kton').setAttribute('aria-pressed', ton); $('kton').style.color = ton ? '#ff6a13' : '#8c8c99'; $('kwelle').style.opacity = ton ? 1 : 0; }; tonZeigen(); $('kton').hidden = !('speechSynthesis' in window);
 $('kton').onclick = () => { ton = !ton; save('ton', ton); tonZeigen(); if (ton) { gesagt = ''; if (laeuft) sagen($('kcap').textContent); else spielen(true); } else stumm(); };
-$('ziele').onclick = e => { const b = e.target.closest('[data-clip]'); if (b) lernen(b.dataset.clip); };
+$('kacheln').onclick = e => { const b = e.target.closest('[data-clip]'); if (b) lernen(b.dataset.clip); };
 $('kb').addEventListener('click', e => { const b = e.target.closest('[data-spr]'); if (b) { film.i = +b.dataset.spr; bild(); scrollTo({ top: 0, behavior: 'smooth' }); spielen(true); } });
 $('kx').onclick = () => { laeuft = false; film = null; stumm(); zurueck(); };
 $('kp').onclick = () => spielen(!laeuft); $('ks').oninput = e => { spielen(false); film.i = +e.target.value; bild(); };
@@ -315,14 +372,14 @@ $('kv').onclick = () => { tempo = tempo === 1 ? .5 : tempo === .5 ? 2 : 1; $('kv
 // ---------- Export und Installation ----------
 $('cpy').onclick = async () => {
   const T = mine(mode).slice(-10), p = me();
-  const txt = `Basketball Trainer, ${mode === 'dunk' ? 'Dunk' : 'Wurf'}, ${p.name}, ${p.cm} cm groß, Reichhöhe ${reachOf(p)} cm${p.reach ? '' : ' (geschätzt)'}. Werte aus Videoanalyse. Bitte finde Muster und schlag mir einen Trainingsplan vor.\n` + T.map(t => `\n${day(t.at)}: ` + (t.jump ? `Sprung ${t.jump} cm (${t.art}), ` : t.hit == null ? '' : t.hit ? 'getroffen, ' : 'daneben, ') + t.metrics.map(m => `${m.name} ${wert(m)}${t.faults.includes(m.id) ? ' (außerhalb Ziel ' + ziel(m) + ')' : ''}`).join('; ')).join('');
+  const txt = `Basketball Trainer, ${{ dunk: 'Dunk', wurf: 'Wurf', drib: 'Dribbeln' }[mode]}, ${p.name}, ${p.cm} cm groß, Reichhöhe ${reachOf(p)} cm${p.reach ? '' : ' (geschätzt)'}. Werte aus Videoanalyse. Bitte finde Muster und schlag mir einen Trainingsplan vor.\n` + T.map(t => `\n${day(t.at)}: ` + (t.jump ? `Sprung ${t.jump} cm (${t.art}), ` : t.proMin ? t.proMin + ' Dribblings pro Minute, ' : t.hit == null ? '' : t.hit ? 'getroffen, ' : 'daneben, ') + t.metrics.map(m => `${m.name} ${wert(m)}${t.faults.includes(m.id) ? ' (außerhalb Ziel ' + ziel(m) + ')' : ''}`).join('; ')).join('');
   if (!T.length) { $('cpm').textContent = 'Erst einen Versuch aufnehmen.'; return; }
   try { await navigator.clipboard.writeText(txt); $('cpm').textContent = 'Kopiert. Füge es in einen Claude-Chat ein.'; } catch { $('cpm').textContent = 'Kopieren wurde vom Browser blockiert.'; }
 };
 // Live-Update: beim Öffnen und jede Minute nachsehen, ob eine neue Version online ist
-const VERSION = '5';
+const VERSION = '6';
 let neu = false;
-const frei = () => ['home', 'verlauf', 'ziele'].some(k => !$(k).hidden);
+const frei = () => ['home', 'verlauf', 'ziele', 'plan'].some(k => !$(k).hidden);
 const laden = () => { if (neu && frei()) { neu = false; try { sessionStorage.setItem('dt.tab', tab); } catch { } location.reload(); } };
 async function pruefen() {
   if (document.hidden) return;
@@ -343,4 +400,6 @@ if (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone) 
 }
 let start = 'home'; try { start = sessionStorage.getItem('dt.tab') || 'home'; sessionStorage.removeItem('dt.tab'); } catch { }
 home(start);
+const weg = () => { $('start').classList.add('weg'); setTimeout(() => $('start').remove(), 500); };
+Promise.race([Szene.laden(), wait(6000)]).then(() => { for (const k in bilder) delete bilder[k]; if (TABS.some(k => !$(k).hidden)) home(tab); weg(); });
 }
