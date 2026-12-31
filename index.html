@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Basketball Trainer</title>
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" type="image/png" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Basketball Trainer">
+<style>
+:root{color-scheme:dark;--bg:#000;--card:#17171a;--card2:#26262b;--ink:#fff;--soft:#a3a3ad;--line:#2d2d33;--court:#ff6a13;--bad:#ff7a66;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html{background:#000}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:auto}.pg{padding:8px 16px calc(100px + var(--b))}
+h1,h2,h3,p{margin:0}h1{font-size:34px;line-height:1.1;letter-spacing:-.02em}h2{font-size:22px;letter-spacing:-.01em;margin:26px 0 10px}h3{font-size:19px;line-height:1.25}
+p{margin:6px 0}small,.s{font-size:14px;color:var(--soft);line-height:1.4}
+button,label.b,select,input:not([type=range]){font-family:inherit;font-size:17px;font-weight:600;line-height:1.2;min-height:48px;border-radius:14px;border:0;background:var(--card2);color:var(--ink);padding:12px 16px}
+button,label.b{cursor:pointer;font-weight:600;font-size:17px;user-select:none;-webkit-user-select:none}button:active,label.b:active{opacity:.6}label.b{display:flex;align-items:center;justify-content:center}
+:focus-visible,label.b:focus-within{outline:2px solid #fff;outline-offset:2px}
+.main{background:var(--court)!important;color:#000}.w{width:100%}
+.row{display:flex;gap:10px;align-items:center}.row>.g{flex:1}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px}.list{background:var(--card);border-radius:18px;padding:0 16px}
+.d,.it{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}.list>:last-child{border-bottom:0}.d b{white-space:nowrap}
+.it{width:100%;background:none;border-radius:0;text-align:left;font-weight:500}.it .num{font-size:22px;min-width:70px}.it span{flex:1}.it small{display:block;font-weight:400}.it::after{content:"";width:8px;height:8px;border:solid #6d6d76;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.num{font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.back{position:sticky;top:0;z-index:3;background:#000d;padding:calc(var(--t) + 6px) 8px 6px}.back button{background:none;color:var(--court);padding:8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Kopf und Tab-Leiste */
+#head{padding:calc(var(--t) + 12px) 16px 4px}#head .row{justify-content:space-between}#head h1{font-size:28px}
+#who{appearance:none;-webkit-appearance:none;max-width:130px;min-height:44px;border-radius:22px;padding:8px 18px;text-overflow:ellipsis}
+.seg{display:flex;background:var(--card);border-radius:14px;padding:3px;margin-top:12px}.seg button{flex:1;background:none;min-height:44px;color:var(--soft);border-radius:11px;padding:8px}.seg [aria-pressed=true]{background:var(--card2);color:#fff}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#101012;border-top:1px solid var(--line);padding:6px 8px calc(var(--b) + 4px)}#tabs div{display:flex;max-width:560px;margin:auto}
+#tabs button{flex:1;background:none;color:#8f8f99;font-size:12px;padding:4px 0;min-height:50px;display:grid;justify-items:center;gap:3px}#tabs [aria-current=page]{color:var(--court)}#tabs svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* Training */
+#pic{display:block;width:calc(100% + 32px);margin:4px -16px -34px;-webkit-mask:linear-gradient(#0000,#000 8%,#000 80%,#0000);mask:linear-gradient(#0000,#000 8%,#000 80%,#0000)}
+#fokus{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card);margin-top:12px;border-radius:18px;padding:12px 14px}#fokus svg{flex:none;width:38px;height:38px}#fokus small{display:block;font-weight:500}#home,#verlauf,#ziele,#profil,#res,#clip,#vs{animation:rein .22s ease-out}@keyframes rein{from{opacity:0;transform:translateY(8px)}}button{transition:transform .12s,opacity .12s}button:active{transform:scale(.975)}
+#hl{position:relative;font-size:40px;text-align:center;text-wrap:balance}#hs{text-align:center;color:var(--soft);margin:8px auto 18px;max-width:32ch}
+#go{min-height:60px;font-size:19px;border-radius:30px}#home details{margin-top:12px;text-align:center}summary{cursor:pointer;color:var(--soft);padding:12px;font-size:15px}
+/* Kamera */
+#cam{position:fixed;inset:0;z-index:9;background:#000}#cam video,#cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#top{position:absolute;left:16px;right:16px;top:calc(var(--t) + 12px);z-index:2;text-align:center}#top b{display:inline-block;background:#000b;border-radius:20px;padding:10px 18px;font-size:16px}
+#bot{position:absolute;left:0;right:0;bottom:0;padding:16px 20px calc(var(--b) + 22px);z-index:2}#bot .row{justify-content:space-between}#bot button{background:#000b;min-width:92px}
+#cam #rec{width:80px;min-width:80px;height:80px;border-radius:50%;background:none;border:5px solid #fff;padding:0;display:grid;place-items:center}#rec::after{content:"";width:60px;height:60px;border-radius:50%;background:#ff3b30}#rec.on::after{border-radius:9px;width:32px;height:32px}
+#cnt{position:absolute;inset:0;display:grid;place-items:center;font-size:170px;z-index:1;pointer-events:none}
+#bar{height:8px;background:var(--card2);border-radius:4px;overflow:hidden;margin:18px 0}#bar i{display:block;height:100%;width:0;background:var(--court)}#bc{width:100%;border-radius:18px;background:var(--card)}
+#kcap{padding:14px 16px 4px;min-height:116px;font-size:19px;font-weight:600;line-height:1.3}.play::after{content:none}.play svg{flex:none;width:34px;height:34px}.play b{font-weight:600;font-size:15px;color:var(--soft);white-space:nowrap}
+.kacheln{display:grid;grid-template-columns:1fr 1fr;gap:12px}.reihe{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scroll-snap-type:x proximity;scrollbar-width:none}.reihe .kach{flex:0 0 62%;scroll-snap-align:center}
+.kach{position:relative;padding:0;overflow:hidden;border-radius:18px;background:var(--card);text-align:left;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}.kach img{display:block;width:100%;aspect-ratio:1/1.05;object-fit:cover;background:#15161f}.kach span{display:block;padding:11px 13px 13px;font-size:16px;line-height:1.2}.kach small{display:block;font-weight:600;margin-top:4px}.kach .an{color:#4be07a}.kach svg{position:absolute;left:10px;top:10px;width:34px;height:34px}
+#kc{touch-action:pan-y;cursor:grab}#kd{position:absolute;left:0;right:0;bottom:10px;text-align:center;pointer-events:none;transition:opacity .4s}#kd b{background:#000a;border-radius:16px;padding:7px 14px;font-size:14px}
+#top.ok b{background:#4be07a;color:#000}#cam.ok::after{content:"";position:absolute;inset:0;border:5px solid #4be07a;pointer-events:none;z-index:1}
+/* Ergebnis */
+#rh{padding:0 16px 16px}#rh .big{font-size:92px;line-height:1}#rh .pill{display:inline-block;background:var(--court);color:#000;font-weight:700;border-radius:20px;padding:7px 15px;margin:8px 0 4px}
+.st canvas{display:block;width:100%;height:auto;max-height:56vh;object-fit:contain;background:#0c0c0e}
+.ctl{display:flex;gap:12px;padding:10px 16px;align-items:center}.ctl input{flex:1;accent-color:var(--court);height:44px}
+.fault b{display:block;margin-top:12px;color:var(--court);font-size:15px}.fault button{margin-top:12px}
+details.card>summary{list-style:none;color:#fff;font-size:18px;font-weight:600;padding:4px 0;display:flex;justify-content:space-between}details.card>summary::-webkit-details-marker{display:none}details.card>summary::after{content:"+";color:var(--soft);font-size:24px;line-height:1}details.card[open]>summary::after{content:"–"}
+.m{padding:12px 0;border-top:1px solid var(--line)}.m>div:first-child{display:flex;justify-content:space-between;gap:12px}.m .v{font-weight:700;white-space:nowrap}.m .v.x{color:var(--bad)}
+.tr{position:relative;height:6px;border-radius:3px;background:var(--card2);margin:10px 0 6px}.tr i{position:absolute;top:0;bottom:0;background:#6b6b76;border-radius:3px}.tr u{position:absolute;top:-5px;width:5px;height:16px;margin-left:-2px;background:var(--court);border-radius:3px}
+#pf label{display:block;font-size:14px;color:var(--soft);margin-bottom:12px}#pf input{width:100%;margin-top:6px}
+</style></head><body><main>
+<header id="head"><div class="row"><h1 id="ttl">Basketball Trainer</h1><select id="who" aria-label="Spieler wechseln"></select></div><div class="seg" id="seg" role="group" aria-label="Modus"><button id="mD">Dunk</button><button id="mW">Wurf</button></div></header>
+
+<div id="home" class="pg"><canvas id="pic" role="img" aria-label="Spieler am Korb auf deiner Sprunghöhe"></canvas><h1 id="hl" class="num"></h1><p id="hs"></p><button id="go" class="main w">Aufnehmen</button><button id="fokus" hidden></button><details><summary>Wie stelle ich das Handy hin?</summary><p class="s" id="how"></p></details></div>
+<div id="verlauf" class="pg" hidden><div id="trend"></div><h2>Versuche</h2><div id="list" class="list"></div><button id="cmp" class="w" style="margin-top:12px">Zwei Versuche vergleichen</button><button id="cpy" class="w" style="margin-top:10px">Werte für Claude kopieren</button><p class="s" id="cpm" role="status"></p></div>
+<div id="ziele" class="pg" hidden><h2 style="margin-top:14px">Grundlagen</h2><div id="basis" class="reihe"></div><h2>Dunks</h2><p class="s" id="zt" style="margin-bottom:10px"></p><div id="dunks" class="kacheln"></div><p class="s" style="margin-top:12px">Faustwerte für die Höhe. Ballgefühl und Übung kommen dazu.</p><h2>Übungen für zuhause</h2><div id="uebung" class="kacheln"></div></div>
+<div id="profil" class="pg" hidden><form id="pf" class="card" style="margin-top:12px"><label>Name<input id="pn" maxlength="20" required></label><label>Größe in cm<input id="pc" type="number" inputmode="numeric" min="120" max="230" required></label><label>Reichhöhe im Stand in cm<input id="pr" type="number" inputmode="numeric" min="150" max="310" placeholder="geschätzt"></label><p class="s">An die Wand stellen, einen Arm ganz hoch, Fersen am Boden. Ohne Messung schätzt die App mit 1,33 × Größe.</p><button class="main w" style="margin-top:8px">Speichern</button></form><button id="pa" class="w">Neuer Spieler</button><p class="s" id="ver" style="text-align:center;margin-top:18px"></p><div id="inst" hidden><h2>Als App installieren</h2><p id="instt"></p><button id="instb" class="main w" hidden>Installieren</button></div></div>
+
+<div id="cam" hidden><video id="live" playsinline muted autoplay></video><canvas id="lc"></canvas><div id="cnt" class="num"></div><div id="top"><b id="hint" role="status">Kamera startet …</b></div><div id="bot"><div class="row"><button id="cx">Zurück</button><button id="rec" aria-label="Aufnahme starten"></button><button id="tm">Timer aus</button></div></div></div>
+<div id="alt" hidden><div class="pg" style="padding-top:calc(var(--t) + 24px)"><h1>Handykamera nehmen</h1><p id="altp"></p><label class="b main" style="margin:20px 0 10px">Kamera öffnen<input id="nat" type="file" accept="video/*" capture="environment" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0"></label><div class="row"><button id="retry" class="g">Nochmal</button><button id="altx" class="g">Zurück</button></div><p class="s">Aufnehmen, „Video verwenden“ tippen, dann startet die Analyse sofort.</p></div></div>
+<div id="busy" hidden><div class="pg" style="padding-top:calc(var(--t) + 24px)"><h1 id="bt">Analyse läuft</h1><p id="bs" role="status"></p><div id="bar"><i></i></div><canvas id="bc"></canvas><button id="bx" class="w" style="margin-top:14px">Abbrechen</button></div></div>
+<div id="res" hidden><div class="back"><button id="rx">‹ Fertig</button></div><div id="rh"></div><div class="st"><canvas id="rc"></canvas></div><div class="ctl"><button id="rp">Abspielen</button><input id="rs" type="range" min="0" value="0" aria-label="Zeitpunkt"></div><div class="pg" id="rb"></div></div>
+<div id="clip" hidden><div class="back"><button id="kx">‹ Zurück</button></div><h1 id="kt" style="padding:0 16px 12px;font-size:28px"></h1><div style="position:relative"><canvas id="kc" style="display:block;width:100%"></canvas><div id="kd"><b>Wischen zum Drehen</b></div></div><p id="kcap" role="status"></p><div class="ctl"><button id="kp">Pause</button><input id="ks" type="range" min="0" value="0" aria-label="Zeitpunkt"><button id="kv" aria-label="Tempo">1×</button><button id="kton" aria-pressed="false" aria-label="Trainer-Stimme"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="kwelle" d="M17 9c1.500 1.800 1.500 4.200 0 6M19.500 6.500c3 3.300 3 7.700 0 11"/></svg></button></div><div class="pg" id="kb"></div></div>
+<div id="vs" hidden><div class="back"><button id="vx">‹ Zurück</button></div><div style="padding:0 16px 14px"><h1>Vergleich</h1><div class="row" style="margin-top:12px"><select id="va" class="g" aria-label="Versuch A"></select><select id="vb" class="g" aria-label="Versuch B"></select></div></div><div class="st"><canvas id="vc"></canvas></div><div class="ctl"><button id="vp">Abspielen</button><input id="vsl" type="range" min="-900" max="700" value="0" aria-label="Zeit ab Absprung"></div><div class="pg"><div id="vt" class="list"></div><p class="s">Rot liegt außerhalb des Zielbereichs.</p></div></div>
+</main>
+<nav id="tabs" aria-label="Bereiche"><div>
+<button data-tab="home"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6c4 3.500 4 9.300 0 12.800M18.400 5.600c-4 3.500-4 9.300 0 12.800"/></svg>Training</button>
+<button data-tab="verlauf"><svg viewBox="0 0 24 24"><path d="M4 20V13M10 20V9M16 20V12M22 20V4"/></svg>Verlauf</button>
+<button data-tab="ziele"><svg viewBox="0 0 24 24"><path d="M5 8h14M7 8l2 12M17 8l-2 12M12 8v12M8 14h8"/></svg>Lernen</button>
+<button data-tab="profil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7"/></svg>Profil</button></div></nav>
+<video id="wv" playsinline muted style="position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none;left:0;top:0"></video>
+<script src="analyse.js"></script><script src="lernen.js"></script><script src="ki/pose.js"></script><script src="app.js"></script>
+</body></html>
