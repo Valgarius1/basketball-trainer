@@ -1,5 +1,5 @@
 // Macht die App offline nutzbar. Große KI-Dateien kommen aus dem Speicher, der Rest zuerst frisch aus dem Netz.
-const V = 'basketball-trainer-21';
+const V = 'basketball-trainer-22';
 const FILES = ['./', 'app.js', 'analyse.js', 'lernen.js', 'three.js', 'szene.js', 'training.js', 'kamera.js', 'stil.css', 'spieler.bin', 'bewegung.bin', 'mona-sans.woff2', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
   ...['pose.js', 'pose_landmark_full.tflite', 'pose_solution_packed_assets.data', 'pose_solution_packed_assets_loader.js', 'pose_solution_simd_wasm_bin.js', 'pose_solution_simd_wasm_bin.wasm', 'pose_web.binarypb'].map(f => 'ki/' + f)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
