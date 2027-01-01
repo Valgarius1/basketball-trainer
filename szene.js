@@ -1,6 +1,6 @@
 // Echte 3D-Szene: Platz, Korb, Ball und Spieler. Maße in cm, x = zum Korb, y = hoch, z = zur Kamera.
 (function (root) {
-  let bereit = false, R, S, cam, daten, korb, reif, netz, kugel, boden, kiste, wand, schluessel, spieler = {}, wartet = null;
+  let bereit = false, R, S, cam, daten, korb, reif, netz, kugel, kugel2, boden, kiste, wand, schluessel, spieler = {}, wartet = null;
   const V = (x, y, z) => new THREE.Vector3(x, y, z), leinwand = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   let saat = 11; const zufall = () => (saat = (saat * 16807) % 2147483647) / 2147483647;
 
@@ -43,7 +43,7 @@
     netz = new THREE.Group(); netz.position.set(-38, -1, 0); reif.add(netz); const garn = new THREE.MeshStandardMaterial({ color: '#f4f4f4', roughness: .9 }), N = (korb.userData.garn = garn, 12), r = [22.6, 19.5, 16.3, 13.8, 12.6];
     for (let i = 0; i < N; i++) for (const d of [.5, -.5]) { const p = r.map((q, k) => { const w = (i + d * k) / N * 2 * Math.PI; return V(Math.cos(w) * q, -k * 10.5, Math.sin(w) * q); }), m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 8, .5, 4), garn); m.castShadow = true; netz.add(m); }
     const bt = leinwand(1024, 512, (x, w, h) => { x.fillStyle = '#d75a14'; x.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { x.fillStyle = zufall() > .5 ? '#f07a2c30' : '#8a300830'; x.beginPath(); x.arc(zufall() * w, zufall() * h, 2.4, 0, 7); x.fill(); } x.strokeStyle = '#160b05'; x.lineWidth = 9; const l = (f) => { x.beginPath(); f(); x.stroke(); }; l(() => { x.moveTo(0, h / 2); x.lineTo(w, h / 2); }); for (const u of [0, .5, 1]) l(() => { x.moveTo(u * w, 0); x.lineTo(u * w, h); }); for (const u of [.25, .75]) l(() => { x.ellipse(u * w, h / 2, w * .135, h * .29, 0, 0, 7); }); });
-    kugel = new THREE.Mesh(new THREE.SphereGeometry(12.1, 40, 28), new THREE.MeshStandardMaterial({ map: bt, bumpMap: bt, bumpScale: .5, roughness: .62 })); kugel.castShadow = true; S.add(kugel);
+    kugel = new THREE.Mesh(new THREE.SphereGeometry(12.1, 40, 28), new THREE.MeshStandardMaterial({ map: bt, bumpMap: bt, bumpScale: .5, roughness: .62 })); kugel.castShadow = true; S.add(kugel); kugel2 = kugel.clone(); S.add(kugel2);
     kiste = new THREE.Mesh(new THREE.BoxGeometry(58, 30, 64), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .7 })); kiste.position.set(-5, 15, 0); kiste.castShadow = kiste.receiveShadow = true; S.add(kiste);
     wand = new THREE.Group(); const wp = new THREE.Mesh(new THREE.BoxGeometry(4, 390, 200), new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: .45, roughness: .5 })); wp.position.y = 195; wand.add(wp); const st = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 90), new THREE.MeshBasicMaterial({ color: '#f0331c', toneMapped: false })); wand.add(st); wand.userData.st = st; S.add(wand);
   }
@@ -136,15 +136,15 @@
 
   // Eine Ansicht zeichnen. Die Kamera entspricht genau der Projektion der 2D-Ebene darüber.
   function zeichnen(x, w, h, d, a) {
-    if (!bereit) return false; const { k, mitte, phi = 0, bodenY = h - 42, auge = 70, dist = 700 } = a;
+    if (!bereit) return false; const { k, mitte, phi = 0, bodenY = h - 42, auge = 70, dist = 700, mz = 0, neig = 0, F = k * dist, hz = bodenY - auge * k } = a;
     R.setPixelRatio(1); const W = Math.round(w * d), H = Math.round(h * d), c = R.domElement; if (c.width !== W || c.height !== H) R.setSize(W, H, false);
-    const n = 40, f = 60000, s = n / dist, hz = bodenY - auge * k; cam.position.set(mitte - Math.sin(phi) * dist, auge, Math.cos(phi) * dist); cam.lookAt(mitte, auge, 0); cam.projectionMatrix.makePerspective(-(w / 2) / k * s, (w / 2) / k * s, hz / k * s, -(h - hz) / k * s, n, f); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(true);
+    const n = 40, f = 60000, s = n / F; cam.position.set(mitte - Math.sin(phi) * dist, auge, mz + Math.cos(phi) * dist); cam.lookAt(mitte, auge + Math.tan(neig) * dist, mz); cam.projectionMatrix.makePerspective(-w / 2 * s, w / 2 * s, hz * s, (hz - h) * s, n, f); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(true);
     const ring = a.rim ?? mitte + 9000; korb.visible = a.rim != null; korb.position.x = ring; reif.rotation.z = (a.zug || 0) * .045; netz.scale.set(1 + (a.wackel || 0) * .25, 1 - (a.wackel || 0) * .22, 1 + (a.wackel || 0) * .25); linien.position.x = a.rim ?? mitte + 330; linien.visible = grund.visible = boden.visible = a.grund !== false; boden.position.x = mitte; grund.position.x = mitte; grund.material.color.set(a.boden || '#181818'); korb.userData.weiss.color.set(a.brett || '#ffffff'); korb.userData.garn.color.set(a.brett || '#f4f4f4');
     schluessel.position.set(mitte - 220, 760, 430); schluessel.target.position.set(mitte, 120, 0); schluessel.target.updateMatrixWorld();
-    kugel.visible = !!a.ball; if (a.ball) { kugel.position.set(...a.ball); kugel.rotation.set(.5, .3, -(a.dreh || 0)); }
+    kugel.visible = !!a.ball; if (a.ball) { kugel.position.set(...a.ball); kugel.rotation.set(.5, .3, -(a.dreh || 0)); } kugel2.visible = !!a.ball2; if (a.ball2) { kugel2.position.set(...a.ball2); kugel2.rotation.copy(kugel.rotation); }
     kiste.visible = !!a.kiste; wand.visible = !!a.marke; if (a.marke) { wand.position.x = a.marke[0]; wand.userData.st.position.set(-1, a.marke[1], 0); }
     for (const q in spieler) spieler[q].g.visible = false; for (const q of a.figuren) { const sp = spielerBauen(q.team); sp.g.visible = true; stellen(sp, q.o, q.dx || 0); }
-    R.render(S, cam); x.clearRect(0, 0, w, h); x.drawImage(c, 0, 0, w, h); return true;
+    R.render(S, cam); x.clearRect(0, 0, w, h); x.globalAlpha = a.deckung ?? 1; x.drawImage(c, 0, 0, w, h); x.globalAlpha = 1; return true;
   }
   root.Szene = { laden, zeichnen, get bereit() { return bereit; } };
 })(window);

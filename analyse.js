@@ -182,7 +182,7 @@
   const M = (id, name, v, unit, lo, hi, tol, t, w, zuKlein, zuGross, digits = 0, o = {}) => {
     const u = o.u || 0, klein = v < lo, d = klein ? lo - v : v > hi ? v - hi : 0, uns = !!(o.unsicher || d && (klein ? o.klein === false : o.gross === false));
     const s = uns || d <= u || d < .25 * tol || !(klein ? zuKlein : zuGross) ? 0 : Math.min(2.5, d / tol) * w / (1 + .5 * (u / tol) ** 2);
-    return { id, name, v: +v.toFixed(digits), unit, lo, hi, tol, t, digits, s: +s.toFixed(2), tip: s ? (klein ? zuKlein : zuGross) : null, unsicher: uns, u: +u.toFixed(digits) };
+    return { id, name, v: +v.toFixed(digits), unit, lo, hi, tol, t, digits, s: +s.toFixed(2), tip: s ? (klein ? zuKlein : zuGross) : null, rat: !s && d && !uns ? (klein ? zuKlein : zuGross) : undefined, unsicher: uns, u: +u.toFixed(digits) };
   };
   const rang = m => m.filter(x => x.tip).sort((x, y) => y.s - x.s);
 
@@ -218,7 +218,7 @@
           ['Vorletzter Schritt zu lang', 'Du bremst dich mit einem riesigen Schritt selbst aus.', 'Den vorletzten Schritt etwas kürzer setzen, Oberkörper aufrecht halten.'], 2, { u: pen / last * Math.hypot(9 * px / last, 9 * px / pen) + dt, unsicher: grob || schraeg }));
       }
       const vx = Math.abs(hipX(fr[iL]) - hipX(fr[iO])) / px / 100 / Math.max(.1, j.T), vz = Math.sqrt(2 * G * j.h) / 100;
-      m.push(M('richtung', 'Vorwärts statt hoch', vx / vz * 100, '%', 0, beide ? 85 : 100, 30, tO, 1,
+      m.push(M('richtung', 'Nach vorne statt nach oben', vx / vz * 100, '%', 0, beide ? 85 : 100, 30, tO, 1,
         null, ['Du springst zu weit nach vorne', 'Ein großer Teil deiner Kraft geht in die Weite statt in die Höhe.', 'Absprungfuß etwas weiter vor den Körper setzen und Knie, Brust und Blick zum Ring ziehen.'], 0, { u: 8 }));
     }
     const kont = plant && fr[iO].t - fr[plant.b].t < Math.max(.12, dt * 2) ? plant : null, ct = kont ? (tO - fr[kont.a].t) * 1000 : 0;
